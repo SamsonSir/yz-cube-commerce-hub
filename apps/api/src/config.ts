@@ -1,3 +1,4 @@
+import {loopbackSimulationOrigin} from './local-simulation';
 import { Injectable } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 export type ShopeeApp = { id: string; name: string; environment: 'live' | 'sandbox'; partnerId: number; partnerKey: string; baseUrl: string };
@@ -20,7 +21,7 @@ export class Config {
       ids.add(a.id);
       const baseUrl = a.baseUrl || (a.environment === 'live' ? 'https://partner.shopeemobile.com' : 'https://partner.test-stable.shopeemobile.com');
       const u = new URL(baseUrl);
-      const testProvider = process.env.NODE_ENV === 'test' && u.hostname === '127.0.0.1' && u.protocol === 'http:';
+      const testProvider = a.environment==='sandbox'&&loopbackSimulationOrigin(baseUrl)||process.env.NODE_ENV === 'test' && u.hostname === '127.0.0.1' && u.protocol === 'http:';
       const liveHosts = ['partner.shopeemobile.com', 'partner.shopeemobile.cn'];
       const testHosts = ['partner.test-stable.shopeemobile.com','partner.test-stable.shopeemobile.cn'];
       if (!testProvider && (u.protocol !== 'https:' || !(a.environment === 'live' ? liveHosts : testHosts).includes(u.hostname) || u.port || u.pathname !== '/' || u.search || u.hash || u.username || u.password)) throw new Error('App API host does not match environment');

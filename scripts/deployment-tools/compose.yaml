@@ -1,0 +1,55 @@
+name: yz-cube-tools
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: database.env
+    ports:
+      - '127.0.0.1:55440:5432'
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    mem_limit: 768m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U yz_tools -d yz_tools']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    image: yz-cube-tools-runtime:node22-arm64
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ['node', 'start.mjs']
+    env_file: app.env
+    volumes:
+      - ./release:/app
+      - ./data:/var/lib/yz-cube-tools
+    mem_limit: 2g
+    healthcheck:
+      test: ['CMD', 'node', '-e', "Promise.all(['http://127.0.0.1:4100/api/v1/health','http://127.0.0.1:3100/login'].map(u=>fetch(u))).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 8s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      database:
+        condition: service_healthy
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+  proxy:
+    profiles: ['https']
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./tls:/etc/nginx/tls:ro
+    depends_on:
+      - app
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'

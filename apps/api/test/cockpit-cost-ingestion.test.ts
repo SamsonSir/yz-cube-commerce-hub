@@ -1,0 +1,71 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {currencyMinor,metaObservations,saveCostObservations} from '../src/cockpit-cost-ingestion';
+import {costEvidence,reconcileCosts} from '../src/cockpit-costs';
+import {CockpitLiveController} from '../src/cockpit-live';
+const root=resolve(__dirname,'../../../.local/test-fixtures');mkdirSync(root,{recursive:true});const dir=mkdtempSync(resolve(root,'seller-cost-'));process.env.COCKPIT_COST_EVIDENCE_FILE=resolve(dir,'costs.json');
+const at='2026-11-04T00:00:00Z';
+const report=(total='3.30',rows=[{date:'01/11/2026 00:00:00',expense_local:'1.10'},{date:'02/11/2026 00:00:00',expense_local:'2.20'}])=>({code:0,data:{expense_local:total,adv_list:rows}});
+test('successful seller report reconciles in exact minor units, stores per day, and serves independent date ranges',()=>{
+ assert.equal(currencyMinor('0.29'),29);assert.throws(()=>currencyMinor('0.001'));assert.throws(()=>currencyMinor(-1));
+ const rows=metaObservations('10','PHP','2026-11-01','2026-11-02',report(),at);assert.equal(rows.length,2);saveCostObservations(rows);
+ assert.equal(costEvidence('10','PHP','2026-11-01','2026-11-02')?.meta,330);
+ assert.equal(costEvidence('10','PHP','2026-11-02','2026-11-02')?.meta,220);
+ assert.equal(costEvidence('11','PHP','2026-11-01','2026-11-02'),undefined);
+ assert.equal(costEvidence('10','MYR','2026-11-01','2026-11-02'),undefined);
+ assert.equal(costEvidence('10','PHP','2026-11-01','2026-11-03'),undefined,'missing dates are not invented as zero');
+ const costs=reconcileCosts(1000,10000,costEvidence('10','PHP','2026-11-01','2026-11-02'));assert.equal(costs.meta,330);assert.equal(costs.cash,null);assert.equal(costs.fees,null);
+});
+test('failed, malformed, duplicate, out of period and unbalanced reports cannot overwrite saved evidence',()=>{
+ const before=readFileSync(process.env.COCKPIT_COST_EVIDENCE_FILE!,'utf8');
+ for(const b of [{code:5},report('4.00'),report('2.20',[{date:'01/11/2026 00:00:00',expense_local:'1.10'},{date:'01/11/2026 00:00:00',expense_local:'1.10'}]),report('1.00',[{date:'03/11/2026 00:00:00',expense_local:'1.00'}])])assert.throws(()=>metaObservations('10','PHP','2026-11-01','2026-11-02',b,at));
+ assert.equal(readFileSync(process.env.COCKPIT_COST_EVIDENCE_FILE!,'utf8'),before);
+ assert.throws(()=>saveCostObservations(metaObservations('10','PHP','2026-11-01','2026-11-02',report(),'2026-11-03T00:00:00Z')),/早于/);
+});
+test('empty successful report proves only the exact requested period, not missing individual daily rows',()=>{
+ saveCostObservations(metaObservations('20','PHP','2026-11-01','2026-11-02',report('0.00',[]),at));
+ assert.equal(costEvidence('20','PHP','2026-11-01','2026-11-02')?.meta,0);
+ assert.equal(costEvidence('20','PHP','2026-11-01','2026-11-01'),undefined);
+});
+test('authenticated ingestion verifies connected shop and supported currency before writing, and preserves existing evidence fields',async()=>{
+ const c=new CockpitLiveController({shops:async()=>[{shopId:'30',shopName:'Shop',region:'PH'}]} as any,{} as any,{} as any),req={sessionId:'session'} as any;
+ const body={shopId:'30',identity:{code:0,data:{shop_id:30,shop_region:'PH'}},currency:'PHP',from:'2026-11-01',to:'2026-11-02',report:report(),collectedAt:at};
+ await assert.rejects(()=>c.collectCosts(req,{...body,shopId:'other'}),/已授权/);
+ await assert.rejects(()=>c.collectCosts(req,{...body,currency:'MYR'}),/站点/);
+ await assert.rejects(()=>c.collectCosts(req,{...body,from:undefined}),/信息/);
+ saveCostObservations([{shopId:'30',currency:'PHP',from:'2026-11-01',to:'2026-11-01',bonusUsed:100,source:'verified gift ledger',collectedAt:'2026-11-02T00:00:00Z'}]);
+ const saved=await c.collectCosts(req,body);assert.equal(saved.saved,2);assert.equal(costEvidence('30','PHP','2026-11-01','2026-11-01')?.bonusUsed,100);
+});
+
+test('complete PAS ledger distinguishes grants from usage and refuses zero split placeholders',async()=>{
+ const {pasObservations}=await import('../src/cockpit-cost-ingestion');const date=Date.parse('2026-11-01')/1000-8*3600;
+ const grant={date,transaction_id:'G',transaction_group:'topup',amount:100000000,paid_credit:0,free_credit:100000000};
+ const spend={date,transaction_id:'S',transaction_group:'deduction',amount:50000000,paid_credit:0,free_credit:0};
+ const unknown=pasObservations('S','PHP','2026-11-01','2026-11-01',{total:2,rows:[grant,spend]},at);
+ assert.equal(unknown.bonusGranted,100000);assert.equal(unknown.bonusUsed,null);assert.equal(unknown.cashSpend,null);assert.ok(unknown.giftIssue);
+ assert.throws(()=>pasObservations('S','PHP','2026-11-01','2026-11-01',{total:3,rows:[grant,spend]},at));
+ assert.throws(()=>pasObservations('S','PHP','2026-11-01','2026-11-01',{total:2,rows:[grant,grant]},at));
+ const split=pasObservations('S','PHP','2026-11-01','2026-11-01',{total:2,rows:[grant,{...spend,paid_credit:30000000,free_credit:20000000}]},at);
+ assert.equal(split.bonusUsed,20000);assert.equal(split.cashSpend,30000);assert.equal(split.giftIssue,null);
+});
+
+test('uncovered finance date ranges enqueue once and leave the queue after real daily evidence arrives',async()=>{
+ const {requestCostRange,pendingCostQueries}=await import('../src/cockpit-cost-ingestion');
+ requestCostRange('QUEUED','PHP','2026-11-01','2026-11-02');requestCostRange('QUEUED','PHP','2026-11-01','2026-11-02');
+ assert.equal(pendingCostQueries().filter(r=>r.shopId==='QUEUED').length,1);
+ saveCostObservations(metaObservations('QUEUED','PHP','2026-11-01','2026-11-02',report(),at));
+ assert.equal(pendingCostQueries().filter(r=>r.shopId==='QUEUED').length,0);
+});
+
+test('verified period proof survives a normal ingestion, while missing catalog clears stale usage rather than retaining certainty',async()=>{
+ const {pasObservations}=await import('../src/cockpit-cost-ingestion');
+ writeFileSync(resolve(dir,'gift-proof-inputs.json'),JSON.stringify({baselines:[{shopId:'PROOF',currency:'PHP',date:'2026-11-01',free:0,paidPriorityCap:0,basis:'verified zero'}],hours:{}}));
+ const ledger={total:1,rows:[{date:Date.parse('2026-11-02')/1000-28800,transaction_id:'deduct',transaction_group:'deduction',transaction_type:'manual_product_deduction_roi_two_bidding',amount:500000,paid_credit:0,free_credit:0}]};
+ const row=pasObservations('PROOF','PHP','2026-11-01','2026-11-30',ledger,at,{total:0,entries:[]});assert.equal(row.bonusUsed,0);assert.equal(row.giftIssue,null);saveCostObservations([row]);
+ assert.equal(reconcileCosts(500,1000,costEvidence('PROOF','PHP','2026-11-01','2026-11-30')).cash,500);
+ const failed=pasObservations('PROOF','PHP','2026-11-01','2026-11-30',ledger,at);saveCostObservations([failed]);
+ assert.equal(costEvidence('PROOF','PHP','2026-11-01','2026-11-30')?.bonusUsed,null);assert.equal(reconcileCosts(500,1000,costEvidence('PROOF','PHP','2026-11-01','2026-11-30')).cash,null);
+ assert.equal(pasObservations('PROOF','PHP','2026-11-02','2026-11-30',ledger,at,{total:0,entries:[]}).bonusUsed,null);
+});

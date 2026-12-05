@@ -25,7 +25,7 @@ let loaded: Promise<Dataset[]> | undefined;
 
 async function loadDatasets(): Promise<Dataset[]> {
   // Test compilation inserts a src directory inside dist-test.
-  const directory = [resolve(__dirname, '../../../../../fastmoss'), resolve(__dirname, '../../../../../../fastmoss')].find(existsSync);
+  const directory = [...(process.env.FASTMOSS_DATA_DIR?[resolve(process.env.FASTMOSS_DATA_DIR)]:[]),resolve(__dirname, '../../../../../fastmoss'), resolve(__dirname, '../../../../../../fastmoss')].find(existsSync);
   if (!directory) throw new Error('Missing fastmoss directory');
   return Promise.all(sources.map(async ({filename, period, exportedAt}) => {
     const {rows, errors} = await parseWorkbook(await readFile(join(directory, filename)));

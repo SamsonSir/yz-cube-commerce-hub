@@ -5,6 +5,9 @@
   "packageManager": "pnpm@9.12.0",
   "scripts": {
     "dev": "node scripts/team-dev.mjs",
+    "dev:simulation": "node scripts/local-simulation.mjs",
+    "build:handoff": "pnpm build:protected && node scripts/build-handoff.mjs",
+    "build:protected": "node scripts/build-protected.mjs",
     "build": "pnpm --filter @yz-cube/api build && pnpm --filter @yz-cube/console build",
     "typecheck": "pnpm --filter @yz-cube/api typecheck && pnpm --filter @yz-cube/console typecheck",
     "test": "node --test scripts/test/*.test.mjs && pnpm --filter @yz-cube/api test",
@@ -14,5 +17,8 @@
     "db:migrate": "pnpm --filter @yz-cube/api db:migrate",
     "team:dev": "node scripts/team-dev.mjs",
     "dev:standalone": "pnpm --parallel --filter @yz-cube/console --filter @yz-cube/api dev"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "5.10.1"
   }
 }

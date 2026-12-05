@@ -1,0 +1,16 @@
+'use client';
+import Link from 'next/link';
+import type {Campaign,Rule} from './workbench';
+import {Metric,Panel,money} from './prototype-ui';
+import {TrendChart} from './trend-chart';
+import styles from './cockpit.module.css';
+export function riskLabel(c:Campaign){if(c.status!=='ongoing')return ({paused:'已暂停',closed:'已结束',scheduled:'待开始',unknown:'状态未返回'} as Record<string,string>)[c.status]||c.status;return c.riskReasons?.length?'需要关注':c.spend===null||c.roas===null&&c.spend!==0?'等待数据':'正常';}
+export function AdDetailView({campaign,options,rule,onSelect,onRule,onEdit,canManage}:{campaign:Campaign;options:Campaign[];rule?:Rule;onSelect:(id:string)=>void;onRule:()=>void;onEdit:()=>void;canManage:boolean}){
+ const c=campaign,ratio=(v:number|null|undefined)=>v==null?'—':v.toFixed(2);
+ return <><div className={styles.toolbar}><Link className="btn btn-outline" href="/cockpit/ads">返回广告监控</Link><label>广告计划<select aria-label="广告计划" value={c.id} onChange={e=>onSelect(e.target.value)}>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {o.shop}</option>)}</select></label><div className={styles.actions}>{canManage&&<><button className="btn" onClick={onRule}>设置提醒</button><button className="btn btn-outline" disabled={c.type!=='manual'||c.budget===null} title={c.budget===null?'暂未取得该计划的平台投放设置':undefined} onClick={onEdit}>调整平台投放</button></>}</div></div>
+ <div className={styles.metrics}><Metric title="今天花费" value={money(c.spend,c.currency)} hint="计划原币" main/><Metric title="广告回报" value={ratio(c.roas)} hint="平台归因销售额 ÷ 广告消耗"/><Metric title="平台预算" value={c.budget===0?'不限额':money(c.budget,c.currency)} hint="平台设置，与提醒阈值独立"/><Metric title="提醒状态" value={riskLabel(c)} hint={c.riskReasons?.join('；')||`当前采用${rule?.campaignId?'自定义规则':'默认规则'}`}/></div>
+ <Panel title="今天的分时表现"><TrendChart label="花费" secondaryLabel="归因销售额" points={(c.hours||[]).map(h=>({date:String(h.hour).padStart(2,'0')+':00',value:h.spend,secondary:h.gmv}))} format={n=>money(n,c.currency)}/></Panel>
+ <Panel title="关联商品"><div className="table-scroll"><table className={styles.table}><thead><tr><th>商品</th><th>花费</th><th>归因销售额</th><th>订单</th></tr></thead><tbody>{c.products?.map((p:any)=><tr key={p.id}><td className={styles.name}><div className={styles.productRow}>{p.image&&<img src={p.image} alt="" width={48} height={48}/>}<div>{p.name}<small>{p.sku||p.id}</small></div></div></td><td>{money(p.spend??(c.productIds.length===1?c.spend:null),c.currency)}</td><td>{money(p.gmv??(c.productIds.length===1?c.gmv:null),c.currency)}</td><td>{p.orders??'—'}</td></tr>)}</tbody></table>{!c.products?.length&&<p className={styles.inlineNote}>暂无关联商品。</p>}</div></Panel>
+ <details className={styles.help}><summary>查看分时明细</summary><div className="table-scroll"><table className={styles.table}><thead><tr><th>时间</th><th>花费</th><th>广告回报</th></tr></thead><tbody>{c.hours?.map(h=><tr key={h.hour}><td>{String(h.hour).padStart(2,'0')}:00</td><td>{money(h.spend,c.currency)}</td><td>{ratio(h.roas)}</td></tr>)}</tbody></table></div></details>
+ <details className={styles.help}><summary>当前提醒规则</summary><p>{rule?.campaignId?`今天花费达到 ${money(rule.spendLimit,c.currency)}，或广告回报低于 ${rule.minRoas??'未设置'}，任一条件满足即提醒。`:`近1小时花费增长超过${rule?.spendGrowth??50}%，或近30分钟广告回报下降超过${rule?.roasDrop??30}%。未单独设置时使用此规则。`}</p><p>规则保存后持续生效，每天只重新累计花费。平台投放设置与本系统提醒分别保存。</p></details></>;
+}

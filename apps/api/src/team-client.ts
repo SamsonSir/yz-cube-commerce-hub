@@ -1,3 +1,4 @@
+import {loopbackSimulationOrigin} from './local-simulation';
 import {safePlatformDiagnostic} from './shopee-client';
 import {ReadCache} from './read-cache';
 import {ForbiddenException,Injectable,UnauthorizedException} from '@nestjs/common';
@@ -8,8 +9,21 @@ export class TeamShopClient {
  private displayReads=new ReadCache();
  private identityReads=new ReadCache();
  private origin=process.env.TEAM_API_ORIGIN||'https://commerce.aicbec.cn';
- constructor(){const u=new URL(this.origin);if(u.protocol!=='https:'&&!(process.env.NODE_ENV==='test'&&u.hostname==='127.0.0.1'))throw Error('Team API requires HTTPS');if(u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('Team API must be an origin');this.origin=u.origin;}
+ constructor(){const u=new URL(this.origin);if(u.protocol!=='https:'&&!loopbackSimulationOrigin(this.origin)&&!(process.env.NODE_ENV==='test'&&u.hostname==='127.0.0.1'))throw Error('Team API requires HTTPS');if(u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('Team API must be an origin');this.origin=u.origin;}
  get managementOrigin(){return this.origin;}
+ /** Fixed management operations reuse the central web session and its AdminGuard.
+  * Never forward arbitrary paths, browser cookies or platform credentials. */
+ async shopManagement(id:string,operation:'apps'|'shops'|'authorize'|'status'|'verify'|'refresh',target?:string,body?:unknown){
+  this.token(id);
+  const cookie=this.sessions.get(id)?.webCookie;
+  if(!cookie)throw new UnauthorizedException('请重新登录，以管理店铺授权');
+  const paths={apps:'/shopee/apps',shops:'/shops',authorize:'/shopee/authorize',status:`/shopee/authorizations/${encodeURIComponent(target||'')}`,verify:`/shops/${encodeURIComponent(target||'')}/verify`,refresh:`/shops/${encodeURIComponent(target||'')}/refresh`};
+  const write=['authorize','verify','refresh'].includes(operation);
+  const res=await fetch(this.origin+'/api/v1'+paths[operation],{method:write?'POST':'GET',headers:{Cookie:cookie,Origin:this.origin,'Content-Type':'application/json'},body:write?JSON.stringify(body||{}):undefined,signal:AbortSignal.timeout(40000),redirect:'error'});
+  const data=await res.json();
+  if(!res.ok){const {HttpException}=await import('@nestjs/common');throw new HttpException(data.message||'店铺授权服务暂时不可用，请重试',res.status);}
+  return data;
+ }
  async request(path:string,token?:string,body?:unknown){
   const res=await fetch(`${this.origin}/api/v1/development${path}`,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(path.includes('/read/get_category')?100000:40000),redirect:'error'});
   const data=await res.json();if(!res.ok){const {HttpException}=await import('@nestjs/common');throw new HttpException({message:data.message||'团队服务请求失败',diagnostic:safePlatformDiagnostic(data.diagnostic)},res.status);}return data;

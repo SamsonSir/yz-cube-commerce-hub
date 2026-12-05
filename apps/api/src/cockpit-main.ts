@@ -1,0 +1,31 @@
+import 'reflect-metadata';
+import {Catch,Controller,ExceptionFilter,ArgumentsHost,Get,HttpException,Module,UseGuards} from '@nestjs/common';
+import {NestFactory} from '@nestjs/core';
+import {ScheduleModule} from '@nestjs/schedule';
+import {json,type Request,type Response,type NextFunction} from 'express';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import {Auth,AuthController,AdminGuard,type AuthRequest} from './auth';
+import {Config} from './config';
+import {Database} from './database';
+import {Shops,ShopsController} from './shops';
+import {ShopeeClient,PlatformError,safePlatformDiagnostic} from './shopee-client';
+import {CockpitLiveController} from './cockpit-live';
+import {CockpitAudit,CockpitAuditController,CockpitAuditInterceptor} from './cockpit-audit';
+import {CockpitFx} from './cockpit-fx';
+import {CockpitSellerSources,CockpitSellerSourceController} from './cockpit-seller-source';
+import {CockpitAdEdits} from './cockpit-ad-edits';
+import {CockpitCollector} from './cockpit-collector';
+import {CockpitClient} from './cockpit-client';
+import {CockpitProductionClient} from './cockpit-production-client';
+@Controller()
+class CockpitSystemController{
+ constructor(private config:Config){}
+ @Get('health') health(){return {ok:true,service:'yz-cockpit',cockpitLive:true,standalone:true,mode:'cockpit-live',managementOrigin:this.config.webOrigin};}
+}
+@Catch()
+class CockpitErrors implements ExceptionFilter{catch(e:unknown,h:ArgumentsHost){const status=e instanceof HttpException?e.getStatus():e instanceof PlatformError?502:500;h.switchToHttp().getResponse<Response>().status(status).json({message:e instanceof HttpException?e.message:e instanceof PlatformError?'虾皮接口读取未完成，请核对应用权限与店铺连接':'驾驶舱服务暂时不可用',code:e instanceof PlatformError?e.code:undefined,diagnostic:e instanceof PlatformError?safePlatformDiagnostic(e.diagnostic):undefined});}}
+@Module({imports:[ScheduleModule.forRoot()],controllers:[CockpitSystemController,AuthController,ShopsController,CockpitLiveController,CockpitSellerSourceController,CockpitAuditController],providers:[Database,Config,Auth,AdminGuard,Shops,ShopeeClient,CockpitAudit,CockpitAuditInterceptor,CockpitFx,CockpitSellerSources,CockpitAdEdits,CockpitCollector,CockpitProductionClient,{provide:CockpitClient,useExisting:CockpitProductionClient}]})
+class CockpitModule{}
+export async function createCockpitApp(){if(process.env.NODE_ENV==='production'&&(process.env.COCKPIT_OFFLINE==='true'||process.env.LOCAL_SHOP_SIMULATION==='true'))throw Error('驾驶舱生产环境禁止离线或模拟模式');const app=await NestFactory.create(CockpitModule,{logger:['error','warn'],bodyParser:false});const auth=app.get(Auth),config=app.get(Config);app.use(json({limit:'100kb'}));app.use(helmet({contentSecurityPolicy:false}));app.use(cookieParser());app.use((r:Request,s:Response,n:NextFunction)=>{s.setHeader('Cache-Control','no-store');if(!['GET','HEAD','OPTIONS'].includes(r.method)&&r.headers.origin!==config.webOrigin){s.status(403).json({message:'请求来源不允许'});return;}n();});app.use(async(r:AuthRequest,s:Response,n:NextFunction)=>{if(['/api/v1/health','/api/v1/auth/login','/api/v1/shopee/callback','/api/v1/shopee/authorization-result'].includes(r.path))return n();try{const session=await auth.session(r);if(!session){s.status(401).json({message:'请先登录驾驶舱'});return;}r.sessionId=session.id;r.userId=session.userId;n();}catch{s.status(503).json({message:'登录会话读取暂时失败'});}});app.useGlobalInterceptors(app.get(CockpitAuditInterceptor));app.setGlobalPrefix('api/v1');app.useGlobalFilters(new CockpitErrors());app.enableShutdownHooks();return app;}
+if(require.main===module)createCockpitApp().then(a=>a.listen(Number(process.env.API_PORT||4100),'127.0.0.1')).catch(()=>{console.error('驾驶舱启动失败，请检查本系统数据库与HTTPS配置');process.exit(1);});

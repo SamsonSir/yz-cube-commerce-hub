@@ -79,7 +79,7 @@
 
 ### R1 — `GET /api/v2/returns/get_return_list`
 
-来源：[退款列表][R1]。请求 `page_no`、`page_size`（最大 100），可用 `create_time_from/to`、`update_time_from/to`、`status` 等筛选。创建/更新窗口最大 15 天，文档要求 `update_time_from >= create_time_from`。创建时间描述写作 order create time，而返回 create_time 描述为退款申请创建，二者语义需样本确认。`page_no` 的分页说明同时提到页码与 offset，首值语义需实测，不能硬编码后漏数。
+来源：[退款列表][R1]。请求 `page_no`、`page_size`（最大 100），可用 `create_time_from/to`、`update_time_from/to`、`status` 等筛选。创建/更新窗口最大 15 天，文档要求 `update_time_from >= create_time_from`。创建时间描述写作 order create time，而返回 create_time 描述为退款申请创建，二者语义需样本确认。2026-11-30已用真实店铺验证：`page_no`从0开始，之后依次1、2；以每页2条比较三页，结果无重叠。若从1开始且每页100条，会跳过首批100条，造成空结果。
 
 主要返回 `response.return[]`：`return_sn`、`order_sn`、`refund_amount`（float）、`currency`、`status`、`create_time`、`update_time`、`item[]`、`return_solution`、`return_refund_type`、部分退款标记；`response.more` 表示还有分页。
 
