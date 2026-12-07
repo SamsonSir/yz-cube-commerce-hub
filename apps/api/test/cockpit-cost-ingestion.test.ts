@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {currencyMinor,metaObservations,saveCostObservations} from '../src/cockpit-cost-ingestion';
+import {currencyMinor,metaObservations,saveCostObservations,pasObservations} from '../src/cockpit-cost-ingestion';
 import {costEvidence,reconcileCosts} from '../src/cockpit-costs';
 import {CockpitLiveController} from '../src/cockpit-live';
 const root=resolve(__dirname,'../../../.local/test-fixtures');mkdirSync(root,{recursive:true});const dir=mkdtempSync(resolve(root,'seller-cost-'));process.env.COCKPIT_COST_EVIDENCE_FILE=resolve(dir,'costs.json');
@@ -73,4 +73,21 @@ test('verified period proof survives a normal ingestion, while missing catalog c
  const failed=pasObservations('PROOF','PHP','2026-11-01','2026-11-30',ledger,at);saveCostObservations([failed]);
  assert.equal(costEvidence('PROOF','PHP','2026-11-01','2026-11-30')?.bonusUsed,null);assert.equal(reconcileCosts(500,1000,costEvidence('PROOF','PHP','2026-11-01','2026-11-30')).cash,null);
  assert.equal(pasObservations('PROOF','PHP','2026-11-02','2026-11-30',ledger,at,{total:0,entries:[]}).bonusUsed,null);
+});
+
+test('a grant on the final day is verified against its same-day wallet and survives rereading the closed period',()=>{
+ const d='2026-11-30',from='2026-11-01',shopId='CLOSING',currency='PHP',start=Date.parse(d)/1000-28800;
+ const time=(start+3600)*1000,at=new Date(time).toISOString(),amount=18005000,expiry=start+86400*30;
+ const baseline={shopId,currency,date:from,free:0,paidPriorityCap:0,basis:'verified opening'};
+ writeFileSync(resolve(dir,'gift-proof-inputs.json'),JSON.stringify({baselines:[baseline],hours:{}}));
+ const ledger={total:2,rows:[
+  {date:start,transaction_id:'gift_'+(start+10),transaction_group:'topup',transaction_type:'auto_rebate_free_credit',amount,paid_credit:0,free_credit:amount,topup:{ads_credit_effective_type:'product__roi_two',expiry_date:expiry}},
+  {date:start,transaction_id:'debit',transaction_group:'deduction',transaction_type:'manual_product_deduction_roi_two_bidding',amount:3*amount,paid_credit:0,free_credit:0},
+ ]};
+ const catalog={total:1,entries:[{received_time:start+10,valid_start_time:start+10,valid_end_time:expiry,consumption_type:'one_to_one_with_paid',ads_credit_effective_type:'product__roi_two',amount}]};
+ const point={at:time,free:0,paid:10000,total:10000,overdue:0,frozen:0};
+ const first=pasObservations(shopId,currency,from,d,ledger,at,catalog,{shopId,currency,before:point,after:point});
+ assert.equal(first.bonusUsed,18005);saveCostObservations([first]);
+ assert.equal(pasObservations(shopId,currency,from,d,ledger,at,catalog).bonusUsed,18005);
+ assert.equal(pasObservations(shopId,currency,from,'2026-11-29',{total:0,rows:[]},at,{total:0,entries:[]}).bonusUsed,0);
 });
