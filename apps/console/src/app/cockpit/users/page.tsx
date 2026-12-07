@@ -95,6 +95,7 @@ function MemberDirectory({email}:{email:string}) {
         <label>登录邮箱<input name="email" type="email" autoComplete="off" required readOnly={!!selected} defaultValue={selected?.email}/></label>
         {!selected&&<label>初始密码<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} placeholder="12 至 128 个字符"/></label>}
         <label>角色<select name="role" defaultValue={selected?.role||'operator'}><option value="operator">运营</option><option value="finance">财务</option></select></label>
+        <p className="muted">运营可为负责的计划设置提醒、处理预警和保存投放草稿。财务可查看获授权的数据。平台预算和目标回报由管理员提交。</p>
         <fieldset><legend>可见店铺</legend>{!data.shops.length&&<p>暂无已连接店铺。</p>}
           {Array.from(new Set([...shops.keys(),...(selected?.shops||[])])).map(id=><label key={id}><input type="checkbox" name="shops" value={id} disabled={!shops.has(id)} defaultChecked={shops.has(id)&&selected?.shops.includes(id)}/>{shops.get(id)||id+'（已断开）'}</label>)}
         </fieldset>

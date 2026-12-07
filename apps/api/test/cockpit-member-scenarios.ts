@@ -3,6 +3,7 @@ import type {INestApplication} from '@nestjs/common';
 import {writeFileSync} from 'node:fs';
 import {initialState} from '../src/cockpit-workbench';
 import {Database} from '../src/database';
+import {CockpitAdEdits} from '../src/cockpit-ad-edits';
 import {CockpitCollector} from '../src/cockpit-collector';
 import {mapLiveOrder} from '../src/cockpit-metrics';
 import {CockpitProductionClient} from '../src/cockpit-production-client';
@@ -38,6 +39,18 @@ export async function verifyMemberAccess(app:INestApplication,url:string,admin:s
  assert.equal((await request('/cockpit/members/'+adminId,admin,'PATCH',{...profile,revision:1})).status,403);
  const login=await request('/auth/login','','POST',{email,password});assert.equal(login.status,201);
  const member=login.headers.getSetCookie()[0].split(';')[0];
+ let platformMutations=0;
+ const platformEdits=app.get(CockpitAdEdits);
+ Object.assign(platformEdits,{apply:async()=>{platformMutations++;return {status:'PENDING'};},reconcile:async()=>{platformMutations++;return {status:'PENDING'};}});
+ const requestId='f54fb548-ee56-4f4a-8da8-124c8bd0c919';
+ const edit={connectionId:'ads11',field:'budget',value:200,expected:100,requestId};
+ for(const path of ['/cockpit/campaigns/123/settings','/cockpit/campaigns/'+requestId+'/reconcile']){
+  assert.equal((await request(path,member,'POST',edit)).status,403);
+  assert.equal(platformMutations,0);
+ }
+ assert.equal((await request('/cockpit/campaigns/123/settings',admin,'POST',edit)).status,201);
+ assert.equal((await request('/cockpit/campaigns/'+requestId+'/reconcile',admin,'POST',edit)).status,201);
+ assert.equal(platformMutations,2);
  const me=await(await request('/auth/me',member)).json();assert.deepEqual(me.cockpit.shops,['11']);assert.equal(me.cockpit.role,'operator');assert.equal(me.cockpit.commission,false);
  for(const path of ['/cockpit/members','/shops','/cockpit/diagnostics','/cockpit/audit','/cockpit/commerce/users','/cockpit/unknown'])assert.equal((await request(path,member)).status,403,path);
  assert.equal((await request('/cockpit/members/'+id,member,'PATCH',{...profile,revision:1})).status,403);
@@ -74,6 +87,10 @@ export async function verifyMemberAccess(app:INestApplication,url:string,admin:s
  assert.equal((await request(salesPath,member)).status,403);
  assert.equal((await request('/cockpit/orders/ORDER22?connection=orders22',member)).status,403);
  assert.equal((await request('/cockpit/workbench',member,'POST',{action:'rule'})).status,403);
+ for(const path of ['/cockpit/campaigns/123/settings','/cockpit/campaigns/'+requestId+'/reconcile']){
+  assert.equal((await request(path,member,'POST',{...edit,connectionId:'ads22'})).status,403);
+  assert.equal(platformMutations,2);
+ }
  const changed=await(await request('/cockpit/finance?from='+date+'&to='+date,member)).json();assert.equal(changed.rows.length,1);assert.equal(changed.rows[0].netSales,null);assert.equal(changed.rows[0].commission,400);assert.equal(changed.rows[0].roi,null);
  const permissions=(await(await request('/cockpit/members',admin)).json()).members.find((m:any)=>m.id===id);
  assert.equal(permissions.revision,2);assert.ok(!JSON.stringify(permissions).toLowerCase().includes('password'));

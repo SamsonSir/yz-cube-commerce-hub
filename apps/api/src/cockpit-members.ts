@@ -23,7 +23,7 @@ export function allowsMemberRoute(scope:CockpitScope, method:string, path:string
   if (method==='GET' && /^\/api\/v1\/cockpit\/campaigns\/\d+$/.test(path)) return true;
   if (method==='GET' && scope.sales && (path==='/api/v1/cockpit/sales' || /^\/api\/v1\/cockpit\/orders\/[a-zA-Z0-9]+$/.test(path))) return true;
   if (method==='POST' && path==='/api/v1/auth/logout') return true;
-  return method==='POST' && scope.role==='operator' && (path==='/api/v1/cockpit/workbench'||/^\/api\/v1\/cockpit\/campaigns\/\d+\/settings$/.test(path)||/^\/api\/v1\/cockpit\/campaigns\/[a-f\d-]{36}\/reconcile$/i.test(path));
+  return method==='POST' && scope.role==='operator' && path==='/api/v1/cockpit/workbench';
 }
 
 @Injectable()
