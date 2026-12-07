@@ -39,11 +39,15 @@ test('priority balances, incomplete batch catalog and expiring paid credits cann
  const carried=carryZeroBaseline(base,{total:1,rows:[paid]},'2026-11-05');assert.equal(carried.paidPriorityCap,10000000);
 });
 
-test('same-day free balance verifies partial or full use only for the matching unexpired grant ledger',()=>{
+test('same-day free balance verifies partial or full use only for the matching unexpired grant ledger',t=>{
  const d='2026-11-30',r=grant(d),from=base.date,at=(ts(d)+8*3600)*1000;
  const point={at,free:2000000,paid:10000000,total:12000000,frozen:0,overdue:0};
  const snapshots={shopId:'S',currency:'PHP',before:point,after:{...point,at:at+100}};
  const input={shopId:'S',currency:'PHP',from,to:d,baseline:base,ledger:{total:2,rows:[r,spend(d)]},catalog:catalog(r),periodClosed:false,snapshots};
+ t.mock.timers.enable({apis:['Date'],now:at-6000});
+ assert.equal(proveGiftUsage({...input,collectedAt:new Date(at+101).toISOString()}).bonusUsed,8000,'collector and API may differ by a few seconds');
+ assert.throws(()=>proveGiftUsage({...input,collectedAt:new Date(at-1).toISOString()}),/足够/);
+ t.mock.timers.reset();
  assert.equal(proveGiftUsage(input).bonusUsed,8000);
  for(const alt of [{...snapshots,shopId:'T'},{...snapshots,after:{...point,free:0}},{...snapshots,after:{...point,at:at+86400000}},{...snapshots,after:{...point,frozen:3}}])
   assert.throws(()=>proveGiftUsage({...input,snapshots:alt}),/足够/);

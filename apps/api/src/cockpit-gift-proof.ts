@@ -39,7 +39,7 @@ export function zeroBaselineFromWallet(shopId:string,currency:string,from:string
  return {shopId,currency,date:from,free:0,paidPriorityCap:0,basis:'稳定钱包总余额＋完整充值/扣款流水反推期初总余额精确为0'};
 }
 /** Conservatively prove full use before expiry; never estimate the hour or daily allocation of usage. */
-export function proveGiftUsage(input:{shopId:string;currency:string;from:string;to:string;baseline:GiftBaseline;ledger:PasLedger;catalog:{total:number;entries:Credit[]};hours?:Record<string,Hour[]>;periodClosed:boolean;snapshots?:WalletSnapshots;previousWalletProof?:WalletProof}){
+export function proveGiftUsage(input:{shopId:string;currency:string;from:string;to:string;baseline:GiftBaseline;ledger:PasLedger;catalog:{total:number;entries:Credit[]};hours?:Record<string,Hour[]>;periodClosed:boolean;collectedAt?:string;snapshots?:WalletSnapshots;previousWalletProof?:WalletProof}){
  const {shopId,currency,from,to,baseline,ledger,catalog}=input;
  if(baseline.shopId!==shopId||baseline.currency!==currency||baseline.date!==from||baseline.free!==0||!safe(baseline.paidPriorityCap))error('赠金期初证据与店铺、币种、日期不一致');
  validateGiftLedger(ledger,from,to);
@@ -65,7 +65,7 @@ export function proveGiftUsage(input:{shopId:string;currency:string;from:string;
  if(total>0&&snapshots?.shopId===shopId&&snapshots.currency===currency){
   const {before,after}=snapshots;
   const coherent=(p:WalletPoint)=>p&&[p.at,p.free,p.paid,p.total].every(safe)&&p.free+p.paid===p.total&&p.frozen===0&&p.overdue===0&&day(p.at/1000)===to;
-  if(coherent(before)&&coherent(after)&&after.at>=before.at&&after.at-before.at<=300000&&after.at<=Date.now()&&
+  if(coherent(before)&&coherent(after)&&after.at>=before.at&&after.at-before.at<=300000&&after.at<=Math.min(Date.now()+60000,input.collectedAt?Date.parse(input.collectedAt):Date.now())&&
    before.free===after.free&&before.total===after.total&&after.free<=total&&
    (!input.periodClosed||after.free===0)&&
    relevant.every(c=>c.received_time*1000<=before.at&&c.valid_end_time*1000>after.at)&&

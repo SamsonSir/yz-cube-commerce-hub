@@ -81,7 +81,7 @@ export function pasObservations(shopId:string,currency:string,from:string,to:str
    if(!baseline)return unknown;
    const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
    const previousWalletProof=costEvidence(shopId,currency,from,to)?.walletProof??undefined;
-   const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today});
+   const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,collectedAt,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today});
    return {...base,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
   }catch(e){return {...unknown,giftIssue:e instanceof Error?e.message:'赠金组合核对未通过'};}
  }
