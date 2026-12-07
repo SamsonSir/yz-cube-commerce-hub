@@ -1,13 +1,12 @@
-import {metaObservations,pasObservations,saveCostObservations,requestCostRange} from './cockpit-cost-ingestion';
+import {metaObservations,pasObservations,saveCostObservations,requestCostRange,needsCostEvidence} from './cockpit-cost-ingestion';
 import {costEvidence,reconcileCosts} from './cockpit-costs';
 import {orderMatchesStatus,completedReturn,abnormalOrder} from './cockpit-order-policy';
 import {salesAnalytics} from './cockpit-analytics';
-import {BadRequestException,Body,Controller,Get,Post,Param,Query,Req,Optional} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Get,Post,Param,Query,Req} from '@nestjs/common';
 import type {Request} from 'express';
 import {CockpitClient} from './cockpit-client';
 import {summarizeSales,type SalesOrder} from './cockpit';
 import {mutateWorkbench,recordWorkbenchEvents,triggered,effectiveRule,loadWorkbench} from './cockpit-workbench';
-import {CockpitFx,displayFxSales,displayFxFinance} from './cockpit-fx';
 import {CockpitAdEdits} from './cockpit-ad-edits';
 import {CockpitCollector} from './cockpit-collector';
 import {localDate,mapLiveOrder} from './cockpit-metrics';
@@ -17,7 +16,7 @@ function range(q:Record<string,string>){const to=q.to||localDate(Date.now(),'PH'
 const problem=(shop:any,e:unknown)=>({shop:shop.shopName||shop.shopId,message:e instanceof Error?e.message:'读取未完成'});
 @Controller('cockpit')
 export class CockpitLiveController{
- constructor(private client:CockpitClient,private collector:CockpitCollector,private edits:CockpitAdEdits,@Optional() private fx?:CockpitFx){}
+ constructor(private client:CockpitClient,private collector:CockpitCollector,private edits:CockpitAdEdits){}
  private session(req:Request){return (req as Request&{sessionId:string}).sessionId;}
  private async shops(req:Request,q:Record<string,string>={},purpose:'commerce'|'ads'='commerce'){const appId=purpose==='ads'?process.env.COCKPIT_ADS_APP_ID:process.env.COCKPIT_ORDER_APP_ID;const rows=await this.client.shops(this.session(req));return rows.filter((s:any)=>!appId||s.appId===appId).filter((s:any)=>(!q.shop||s.shopName===q.shop||s.id===q.shop)&&(!q.market||s.region===q.market));}
  @Get('diagnostics') async diagnostics(@Req() req:Request){const connections=await this.client.shops(this.session(req));return {mode:'live',connections:connections.map(s=>({id:s.id,shop:s.shopName||s.shopId,purpose:s.appId===process.env.COCKPIT_ADS_APP_ID?'广告监控':'订单与结算',status:s.status,verifiedAt:s.verifiedAt,lastError:s.lastError})),jobs:this.collector.jobs()};}
@@ -31,8 +30,7 @@ export class CockpitLiveController{
   const filtered=base.filter(o=>(!q.currency||o.currency===q.currency)&&orderMatchesStatus(o,q.status)&&(!search||`${o.id} ${o.shop} ${(o.rawOrder?.item_list as any[]||[]).map(i=>[i.item_name,i.item_sku,i.model_sku].join(' ')).join(' ')}`.toLowerCase().includes(search)));
   const rateBase=base.filter(o=>!q.currency||o.currency===q.currency);const financePending=rateBase.some(o=>o.net===null),rate=(n:number)=>complete&&rateBase.length?n/rateBase.length:null;
   const rates={count:rateBase.length,cancelRate:rate(rateBase.filter(o=>o.rawOrder?.order_status==='CANCELLED').length),refundRate:returnsComplete&&!financePending?rate(rateBase.filter(o=>(o.refund||0)>0).length):null,returnRate:returnsComplete?rate(rateBase.filter(completedReturn).length):null,exceptionRate:returnsComplete&&!financePending?rate(rateBase.filter(abnormalOrder).length):null};
-  const result={mode:'live',historical:false,sample:false,...salesAnalytics(filtered,from,to,rateBase),currencies:[...new Set(base.map(o=>o.currency))],complete,issues,financePending,syncing:syncProgress.length>0,syncProgress,collectedAt:collectedAt.sort()[0]||null,rates,orders:filtered.map(listOrder),groups:[...new Set(filtered.map(o=>o.currency))].map(c=>summarizeSales(filtered.filter(o=>o.currency===c))),shops:[...new Set(filtered.map(o=>o.shop))].map(s=>({shop:s,market:filtered.find(o=>o.shop===s)!.market,...summarizeSales(filtered.filter(o=>o.shop===s))})),availableShops:allShops.filter(s=>!q.market||s.region===q.market).map(s=>s.shopName||s.shopId)};
-  if(q.displayCurrency){const quote=await (this.fx||new CockpitFx()).quote(to,q.displayCurrency,result.shops.map(g=>g.currency).filter((c):c is string=>typeof c==='string'));return displayFxSales(result,quote);}return result;
+  return {mode:'live',historical:false,sample:false,...salesAnalytics(filtered,from,to,rateBase),currencies:[...new Set(base.map(o=>o.currency))],complete,issues,financePending,syncing:syncProgress.length>0,syncProgress,collectedAt:collectedAt.sort()[0]||null,rates,orders:filtered.map(listOrder),groups:[...new Set(filtered.map(o=>o.currency))].map(c=>summarizeSales(filtered.filter(o=>o.currency===c))),shops:[...new Set(filtered.map(o=>o.shop))].map(s=>({shop:s,market:filtered.find(o=>o.shop===s)!.market,...summarizeSales(filtered.filter(o=>o.shop===s))})),availableShops:allShops.filter(s=>!q.market||s.region===q.market).map(s=>s.shopName||s.shopId)};
  }
  @Post('cost-observations') async collectCosts(@Req() req:Request,@Body() body:any){
   if(!body||typeof body.shopId!=='string'||typeof body.currency!=='string'||typeof body.collectedAt!=='string'||typeof body.from!=='string'||typeof body.to!=='string')throw new BadRequestException('缺少费用来源与店铺信息');
@@ -51,10 +49,10 @@ export class CockpitLiveController{
    const adShop=ads.find(a=>a.shopId===shop.shopId);let adSpend:number|null=null,daily:any[]=[];
    if(adShop)try{const result=await this.collector.adCosts(adShop,from,to);adSpend=result.adSpend;daily=result.daily;}catch(e){issues.push(problem(shop,e));}
    const evidence=costEvidence(shop.shopId,currency,from,to),costs=reconcileCosts(adSpend,netSales,evidence),orders=(sales.orders as SalesOrder[]).filter(o=>o.status!=='待付款'),commission=orders.length&&orders.every(o=>typeof (o.rawEscrow as any)?.order_income?.order_ams_commission_fee==='number')?orders.reduce((n,o)=>n+Math.round((o.rawEscrow as any).order_income.order_ams_commission_fee*100),0):null;
-   if(evidence?.meta===undefined)try{requestCostRange(shop.shopId,currency,from,to);}catch(e){issues.push(problem(shop,e));}
+   if(shop.region==='PH'&&needsCostEvidence(evidence))try{requestCostRange(shop.shopId,currency,from,to);}catch(e){issues.push(problem(shop,e));}
    rows.push({shop:shop.shopName||shop.shopId,market:shop.region,currency,from,to,netSales,commission,...costs,costCollectedAt:evidence?.collectedAt||null,bonusGranted:evidence?.bonusGranted??null,giftIssue:evidence?.giftIssue??null,giftBasis:evidence?.giftBasis??null,giftCollectedAt:evidence?.giftCollectedAt??null,daily,complete:costs.fees!==null&&!costs.conflict,commissionBasis:'订单结算',missing:[...(costs.cash===null?['站内现金花费来源']:[]),...(costs.meta===null?['Meta费用来源']:[])]});
   }catch(e){issues.push(problem(shop,e));}}
-  if(q.displayCurrency){const quote=await (this.fx||new CockpitFx()).quote(to,q.displayCurrency,rows.map(r=>r.currency));return {rows:rows.map(r=>displayFxFinance(r,quote)),issues,fx:quote};}return {rows,issues};
+  return {rows,issues};
  }
  @Get('orders/:sn') async detail(@Req() req:Request,@Param('sn') sn:string,@Query('shop') name:string,@Query('connection') connection:string){if(!/^[A-Za-z0-9]{5,40}$/.test(sn))throw new BadRequestException('订单编号无效');const shops=await this.shops(req),matches=shops.filter(s=>connection?s.id===connection:s.shopName===name);if(matches.length!==1)throw new BadRequestException('请选择对应的已授权店铺');return this.collector.detail(matches[0],sn);}
  private async campaigns(req:Request,q:Record<string,string>){const shops=await this.shops(req,q,'ads'),commerce=await this.shops(req),campaigns:any[]=[],issues:any[]=[];let complete=true;const collectedAt:string[]=[];if(!shops.length){complete=false;issues.push({shop:'广告授权',message:'请在店铺管理中完成本系统广告应用的真实店铺授权'});}for(const shop of shops){try{const erp=commerce.find(s=>s.shopId===shop.shopId),r=await this.collector.ads({...shop,commerceId:erp?.id},q.from,q.to);campaigns.push(...r.campaigns);issues.push(...r.issues);complete&&=r.complete;collectedAt.push(r.at);try{const g:any=await this.collector.shopPerformance({...shop,commerceId:erp?.id},q.from||localDate(Date.now(),shop.region),q.to||localDate(Date.now(),shop.region));if(g.available&&g.campaignId)campaigns.push({id:shop.shopId+':'+g.campaignId,platformId:g.campaignId,connectionId:shop.id,name:g.name||'GMV Max',shop:shop.shopName||shop.shopId,market:shop.region,currency:g.currency,status:'unknown',type:'gms',budget:null,targetRoas:null,productIds:g.items.map((i:any)=>i.item_id),spend:g.spend,gmv:g.gmv,roas:g.roas,hours:g.hours,products:g.items.map((i:any)=>({id:i.item_id,name:i.name||'商品 '+i.item_id,image:i.image||null,spend:typeof i.report?.expense==='number'?Math.round(i.report.expense*100):null,gmv:typeof i.report?.broad_gmv==='number'?Math.round(i.report.broad_gmv*100):null,orders:i.report?.broad_order??null})),previousHourSpend:null,hourSpend:null,previousRoas:null,historical:false,date:g.to,isGms:true,periodHistorical:g.from!==localDate(Date.now(),shop.region)||g.to!==localDate(Date.now(),shop.region)});}catch(e){issues.push(problem(shop,e));}}catch(e){complete=false;issues.push(problem(shop,e));}}return {shops,campaigns,issues,complete,collectedAt:collectedAt.sort()[0]||null};}

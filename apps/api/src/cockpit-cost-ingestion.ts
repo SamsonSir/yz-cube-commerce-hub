@@ -3,7 +3,7 @@ import {BadRequestException} from '@nestjs/common';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {costEvidence,costEvidencePath,type CostEvidence} from './cockpit-costs';
+import {costEvidence,costEvidencePath,bonusUsage,type CostEvidence} from './cockpit-costs';
 const reject=(message:string):never=>{throw new BadRequestException(message);};
 export function currencyMinor(value:unknown):number{
  const text=typeof value==='number'?String(value):value;
@@ -96,7 +96,10 @@ export function requestCostRange(shopId:string,currency:string,from:string,to:st
  rows.push({shopId,currency,from,to,requestedAt:new Date().toISOString()});
  mkdirSync(dirname(file),{recursive:true,mode:0o700});const temp=file+'.'+randomUUID()+'.tmp';writeFileSync(temp,JSON.stringify(rows.slice(-100)),{mode:0o600});renameSync(temp,file);
 }
+export function needsCostEvidence(evidence?:CostEvidence){
+ return evidence?.meta==null || (evidence.bonusUsed??bonusUsage(evidence.freeBalance))==null;
+}
 export function pendingCostQueries(){
  const file=requestPath();if(!existsSync(file))return [];const rows:CostQuery[]=JSON.parse(readFileSync(file,'utf8'));if(!Array.isArray(rows))throw Error('费用采集任务存档格式错误');
- return rows.filter(r=>{const evidence=costEvidence(r.shopId,r.currency,r.from,r.to);return evidence?.meta===undefined;});
+ return rows.filter(r=>{const evidence=costEvidence(r.shopId,r.currency,r.from,r.to);return r.currency==='PHP'&&needsCostEvidence(evidence);});
 }

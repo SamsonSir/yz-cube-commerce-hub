@@ -24,6 +24,8 @@ export class Shops {
   async authorizationStatus(id:string,sessionId:string){
     const attempt=await this.db.authorizationAttempt.findUnique({where:{id}});
     if(!attempt||attempt.sessionId!==sessionId)throw new NotFoundException('授权请求不存在');
+    const saved=/^TOKEN_SAVED:(\d{1,15})$/.exec(attempt.result);
+    if(saved)return {status:'saved',shopId:saved[1],environment:attempt.environment};
     const status=attempt.result==='TOKEN_SAVED'?'saved':attempt.result==='FAILED'?'failed':attempt.expiresAt<=new Date()?'expired':'pending';
     return {status};
   }
@@ -45,7 +47,7 @@ export class Shops {
       const data={partnerId:String(app.partnerId),environment:app.environment,accessTokenCipher:encrypt(token.access_token,this.config.encryptionKey),refreshTokenCipher:encrypt(token.refresh_token,this.config.encryptionKey),accessExpiresAt:new Date(Date.now()+token.expire_in*1000),status:'VERIFY_PENDING',lastError:null,verifiedAt:null,refreshLeaseUntil:null};
       const connection=await this.db.shopConnection.upsert({where:{appId_shopId:{appId:app.id,shopId:query.shop_id}},create:{...data,appId:app.id,shopId:query.shop_id},update:{...data,authorizedAt:new Date(),tokenVersion:{increment:1}}});
       await this.verify(connection.id,actor);
-      await this.db.authorizationAttempt.update({where:{id:attempt.id},data:{result:'TOKEN_SAVED'}});
+      await this.db.authorizationAttempt.update({where:{id:attempt.id},data:{result:'TOKEN_SAVED:'+query.shop_id}});
       await this.audit(actor,'AUTH_COMPLETE',connection.id,'TOKEN_SAVED');
       return connection.id;
     }catch(e) {
@@ -132,5 +134,10 @@ export class ShopsController {
   }
   @Post('shops/:id/verify') @UseGuards(AdminGuard) verify(@Param('id') id:string,@Req() req:AuthRequest){return this.shops.verify(id,req.userId);}
   @Post('shops/:id/refresh') @UseGuards(AdminGuard) refresh(@Param('id') id:string,@Req() req:AuthRequest){return this.shops.refresh(id,req.userId);}
-  @Get('audit-logs') @UseGuards(AdminGuard) logs(){return this.db.auditLog.findMany({take:50,orderBy:{createdAt:'desc'}});}
+  @Get('audit-logs') @UseGuards(AdminGuard) logs(@Query('scope') scope?:string,@Query('page') page?:string){
+    if(scope!=='authorization')return this.db.auditLog.findMany({take:50,orderBy:{createdAt:'desc'}});
+    const n=Number(page||1);
+    if(!Number.isSafeInteger(n)||n<1||n>10000)throw new BadRequestException('授权日志页码无效');
+    return this.db.auditLog.findMany({where:{action:{in:['AUTH_START','AUTH_COMPLETE','TOKEN_REFRESH','SHOP_VERIFY','COST_SOURCE_VERIFY']}},select:{id:true,createdAt:true,target:true,action:true,result:true},orderBy:[{createdAt:'desc'},{id:'desc'}],skip:(n-1)*25,take:26});
+  }
 }

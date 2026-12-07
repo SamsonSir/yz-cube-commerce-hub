@@ -1,10 +1,10 @@
-import {BadRequestException,Body,Controller,Get,Injectable,OnModuleDestroy,Param,Post,UseGuards} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Get,Injectable,OnModuleDestroy,Param,Post,Req,UseGuards} from '@nestjs/common';
 import {Interval} from '@nestjs/schedule';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {Shops} from './shops';
-import {AdminGuard} from './auth';
+import {AdminGuard,type AuthRequest} from './auth';
 import {ServerSellerBrowser,type SellerInput} from './cockpit-seller-browser';
 import {collectSellerCosts} from './cockpit-seller-reports';
 import {costEvidencePath} from './cockpit-costs';
@@ -36,11 +36,18 @@ export class CockpitSellerSources implements OnModuleDestroy{
 @Controller('cockpit/cost-sources')
 @UseGuards(AdminGuard)
 export class CockpitSellerSourceController{
- constructor(private sources:CockpitSellerSources){}
+ constructor(private sources:CockpitSellerSources,private shops:Shops){}
  @Get() list(){return this.sources.list();}
  @Post(':shopId/start') start(@Param('shopId') id:string){return this.sources.start(id);}
  @Get(':shopId/screen') screen(@Param('shopId') id:string){return this.sources.screen(id);}
  @Post(':shopId/input') input(@Param('shopId') id:string,@Body() body:SellerInput){if(!body||typeof body.action!=='string')throw new BadRequestException('操作无效');return this.sources.input(id,body);}
- @Post(':shopId/verify') verify(@Param('shopId') id:string){return this.sources.verify(id);}
+ @Post(':shopId/verify') async verify(@Param('shopId') id:string,@Req() req:AuthRequest){
+  if(!/^\d{1,15}$/.test(id))throw new BadRequestException('店铺编号无效');
+  let result;
+  try{result=await this.sources.verify(id);}
+  catch(e){await this.shops.audit(req.userId,'COST_SOURCE_VERIFY',id,'FAILED');throw e;}
+  await this.shops.audit(req.userId,'COST_SOURCE_VERIFY',id,'SUCCESS');
+  return result;
+ }
  @Post(':shopId/sync') sync(@Param('shopId') id:string){return this.sources.sync(id);}
 }

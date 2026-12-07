@@ -51,12 +51,17 @@ test('complete PAS ledger distinguishes grants from usage and refuses zero split
  assert.equal(split.bonusUsed,20000);assert.equal(split.cashSpend,30000);assert.equal(split.giftIssue,null);
 });
 
-test('uncovered finance date ranges enqueue once and leave the queue after real daily evidence arrives',async()=>{
+test('uncovered finance date ranges enqueue once and stay pending until both independent sources are verified',async()=>{
  const {requestCostRange,pendingCostQueries}=await import('../src/cockpit-cost-ingestion');
  requestCostRange('QUEUED','PHP','2026-11-01','2026-11-02');requestCostRange('QUEUED','PHP','2026-11-01','2026-11-02');
  assert.equal(pendingCostQueries().filter(r=>r.shopId==='QUEUED').length,1);
  saveCostObservations(metaObservations('QUEUED','PHP','2026-11-01','2026-11-02',report(),at));
+ assert.equal(pendingCostQueries().filter(r=>r.shopId==='QUEUED').length,1,'a complete Meta report does not establish gift use');
+ saveCostObservations([{shopId:'QUEUED',currency:'PHP',from:'2026-11-01',to:'2026-11-02',bonusUsed:0,giftCollectedAt:at}]);
  assert.equal(pendingCostQueries().filter(r=>r.shopId==='QUEUED').length,0);
+ requestCostRange('GIFT_FIRST','PHP','2026-11-01','2026-11-02');
+ saveCostObservations([{shopId:'GIFT_FIRST',currency:'PHP',from:'2026-11-01',to:'2026-11-02',bonusUsed:0,giftCollectedAt:at}]);
+ assert.ok(pendingCostQueries().some(r=>r.shopId==='GIFT_FIRST'),'a known zero gift does not establish Meta');
 });
 
 test('verified period proof survives a normal ingestion, while missing catalog clears stale usage rather than retaining certainty',async()=>{

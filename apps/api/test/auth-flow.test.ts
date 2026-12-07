@@ -128,6 +128,19 @@ test('local authorization lifecycle through real HTTP + PostgreSQL (emulated Sho
  await t.test('platform failure and audit logs do not disclose tokens or auth codes',async()=>{
   const cb=await start();const r=await request(`/shopee/callback${cb}&code=rejected&shop_id=123456`);assert.match(r.headers.get('location')!,/failed/);const logs=await(await request('/audit-logs')).text();assert.ok(!logs.includes('fixture-access'));assert.ok(!logs.includes('DO_NOT_EXPOSE'));assert.ok(!logs.includes('rejected'));
  });
+ await t.test('authorization log filters before paging and only exposes display fields',async()=>{
+  await db.auditLog.createMany({data:Array.from({length:30},(_,i)=>({actorId:'test',action:i%2?'TOKEN_REFRESH':'SHOP_VERIFY',target:'fixture',result:'SUCCESS'}))});
+  await db.auditLog.create({data:{actorId:'test',action:'UNRELATED',target:'private target',result:'SUCCESS'}});
+  const page=await request('/audit-logs?scope=authorization&page=1');
+  assert.equal(page.status,200);
+  const first=await page.json() as {id:string;action:string}[];
+  assert.equal(first.length,26);
+  assert.deepEqual(Object.keys(first[0]).sort(),['action','createdAt','id','result','target']);
+  assert.ok(first.every(r=>r.action!=='UNRELATED'));
+  const next=await (await request('/audit-logs?scope=authorization&page=2')).json() as {id:string}[];
+  assert.equal(next[0].id,first[25].id);
+  assert.equal((await request('/audit-logs?scope=authorization&page=0')).status,400);
+ });
  await t.test('shared account reads all shops; sessions stay separate and team management is removed',async()=>{
   await db.user.deleteMany({where:{email:'shared@local.test'}});
   const member=await db.user.create({data:{email:'shared@local.test',passwordHash:passwordHash('shared-test-password'),role:'ADMIN'}});

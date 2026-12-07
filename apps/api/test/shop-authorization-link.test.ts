@@ -20,11 +20,12 @@ test('callback controller does not require or mint a browser session and uses a 
 });
 test('authorization progress is visible only to its initiating session and reports completion, failure and expiry',async()=>{
  let result='PENDING',expired=false;
- const db={authorizationAttempt:{findUnique:async()=>({sessionId:'origin',result,expiresAt:new Date(expired?0:Date.now()+60000)})}};
+ const db={authorizationAttempt:{findUnique:async()=>({sessionId:'origin',environment:'live',result,expiresAt:new Date(expired?0:Date.now()+60000)})}};
  const service=new Shops(db as never,{} as never,{} as never);
  await assert.rejects(service.authorizationStatus('attempt','other'));
  assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'pending'});
  result='TOKEN_SAVED';assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'saved'});
+ result='TOKEN_SAVED:123';assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'saved',shopId:'123',environment:'live'});
  result='FAILED';assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'failed'});
  result='PENDING';expired=true;assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'expired'});
 });
