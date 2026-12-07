@@ -91,3 +91,51 @@ test('a grant on the final day is verified against its same-day wallet and survi
  assert.equal(pasObservations(shopId,currency,from,d,ledger,at,catalog).bonusUsed,18005);
  assert.equal(pasObservations(shopId,currency,from,'2026-11-29',{total:0,rows:[]},at,{total:0,entries:[]}).bonusUsed,0);
 });
+
+test('verified zero and dated grants identify only the provable subranges',()=>{
+ const shopId='RANGES',currency='PHP',from='2026-11-01',to='2026-11-03',at='2026-11-04T01:00:00Z';
+ const point={at:Date.parse('2026-11-03T12:00:00+08:00'),free:0,paid:800,total:800,frozen:0,overdue:0};
+ const grant=Date.parse('2026-11-02T15:00:00+08:00')/1000;
+ const walletProof={snapshots:{shopId,currency,before:point,after:point},grantsKey:JSON.stringify([[grant,20926706,grant+864000,'product__roi_two']])};
+ saveCostObservations([{shopId,currency,from,to,giftCollectedAt:at,bonusUsed:20927,bonusGranted:20927,walletProof,giftBasis:'零赠金期初＋完整到账流水及未过期批次－同期核实的钱包赠金余额'}]);
+ assert.equal(costEvidence(shopId,currency,from,from)?.bonusUsed,0);
+ assert.equal(costEvidence(shopId,currency,'2026-11-02',to)?.bonusUsed,20927);
+ assert.equal(costEvidence(shopId,currency,'2026-11-02','2026-11-02')?.bonusUsed,undefined);
+ assert.equal(costEvidence(shopId,currency,to,to)?.bonusUsed,undefined);
+ assert.equal(costEvidence('OTHER',currency,from,from)?.bonusUsed,undefined);
+ saveCostObservations([{shopId,currency,from,to,giftCollectedAt:at,bonusUsed:null,giftIssue:'批次核对失败'}]);
+ assert.equal(costEvidence(shopId,currency,from,from)?.bonusUsed,undefined);
+});
+
+test('a new shop acquires a next-day opening only after a closed ledger confirms its zero snapshot',()=>{
+ const shopId='NEW',currency='PHP',d='2026-11-10',next='2026-11-11';
+ const start=Date.parse(d+'T00:00:00+08:00'),point={at:start+3600000,free:0,paid:40000,total:40000,frozen:0,overdue:0};
+ const debit=(at:number)=>({date:at/1000,transaction_id:'debit',transaction_group:'deduction',transaction_type:'manual_product_deduction_roi_two_bidding',amount:1000,paid_credit:0,free_credit:0});
+ const ledger={total:1,rows:[debit(start)]},catalog={total:0,entries:[]};
+ const first=pasObservations(shopId,currency,d,d,ledger,new Date(point.at+100).toISOString(),catalog,{shopId,currency,before:point,after:point});
+ assert.equal(first.nextGiftBaseline,null);saveCostObservations([first]);
+ const closed=pasObservations(shopId,currency,d,d,ledger,new Date(start+86500000).toISOString(),catalog);
+ assert.equal(closed.nextGiftBaseline?.date,next);saveCostObservations([closed]);
+ assert.equal(pasObservations(shopId,currency,next,next,{total:1,rows:[debit(start+86400000)]},'2026-11-12T00:00:00Z',catalog).bonusUsed,0);
+ const late=pasObservations(shopId,currency,d,d,ledger,'2026-11-12T01:00:00Z',{total:1,entries:[{received_time:(point.at+3600000)/1000}]});
+ assert.equal(late.nextGiftBaseline,null);
+});
+
+test('sum complete daily raw units before rounding or leave a period unresolved',()=>{
+ const mk=(d:string)=>({shopId:'DAILY',currency:'PHP',from:d,to:d,bonusUsed:1,giftUsedUnits:501,giftCollectedAt:'2026-11-05T01:00:00Z'});
+ saveCostObservations([mk('2026-11-01'),mk('2026-11-02')]);
+ assert.equal(costEvidence('DAILY','PHP','2026-11-01','2026-11-02')?.bonusUsed,1);
+ assert.equal(costEvidence('DAILY','PHP','2026-11-01','2026-11-03')?.bonusUsed,undefined);
+});
+
+test('bridge a requested day to a verified month opening only with a complete reconciled previous ledger',()=>{
+ const shopId='BRIDGE',currency='PHP',from='2026-11-05',month='2026-11-01';
+ writeFileSync(resolve(dir,'gift-proof-inputs.json'),JSON.stringify({baselines:[{shopId,currency,date:month,free:0,paidPriorityCap:0,basis:'verified zero'}]}));
+ const timestamp=(d:string)=>Date.parse(d+'T00:00:00+08:00')/1000;
+ const debit=(d:string)=>({transaction_id:d,transaction_group:'deduction',transaction_type:'manual_product_deduction_roi_two_bidding',date:timestamp(d),amount:100000,free_credit:0,paid_credit:0});
+ const current={total:1,rows:[debit(from)]},prior={total:1,rows:[debit(month)]},catalog={total:0,entries:[]};
+ const run=(bridge:any)=>pasObservations(shopId,currency,from,from,current,'2026-11-06T01:00:00Z',catalog,undefined,bridge);
+ assert.equal(run(undefined).bonusUsed,null);assert.equal(run(prior).bonusUsed,0);
+ assert.equal(run({...prior,total:2}).bonusUsed,null);
+ assert.equal(run({total:1,rows:[debit(from)]}).bonusUsed,null);
+});

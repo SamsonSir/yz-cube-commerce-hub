@@ -1,0 +1,9 @@
+CREATE TABLE "CockpitMember" (
+  "userId" TEXT PRIMARY KEY REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "name" TEXT NOT NULL,
+  "shops" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "sales" BOOLEAN NOT NULL DEFAULT false,
+  "commission" BOOLEAN NOT NULL DEFAULT false,
+  "enabled" BOOLEAN NOT NULL DEFAULT true,
+  "revision" INTEGER NOT NULL DEFAULT 1
+);

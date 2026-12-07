@@ -1,10 +1,12 @@
 'use client';
+import {useCockpitIdentity} from '@/lib/cockpit-access';
 import {ProductImage} from './product-image';
 import type {ReactNode} from 'react';
 import type {Order} from './report-types';
 import {money} from './prototype-ui';
 import styles from './cockpit.module.css';
 export function ShopeeOrderDetail({order}:{order:Order}){
+ const showCommission=useCockpitIdentity()?.commission??false;
  const raw=order.rawOrder||{},escrow=order.rawEscrow||{},income=escrow.order_income||{},buyer=escrow.buyer_payment_info||{};
  const time=(n:unknown)=>typeof n==='number'&&n>0?new Date(n*1000).toLocaleString('zh-CN',{hour12:false}):'—';
  const cash=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?money(Math.round(v*100),order.currency):'—';
@@ -19,7 +21,7 @@ export function ShopeeOrderDetail({order}:{order:Order}){
  {card('买家付款信息',amounts([['商品总额','merchant_subtotal'],['卖家优惠券','seller_voucher'],['Shopee 优惠券','shopee_voucher'],['Shopee 币折抵','shopee_coins_redeemed'],['买家支付运费','shipping_fee'],['买家付款总额','buyer_total_amount']],Object.keys(buyer).length?buyer:{buyer_total_amount:raw.total_amount}))}
  {card('订单收入',<>{!escrow.order_income&&<p className="muted">暂未取得平台结算账单。</p>}{amounts([['订单收入','escrow_amount'],['调整金额','total_adjustment_amount'],['调整后订单收入','escrow_amount_after_adjustment']],income)}</>)}
  {card('运费明细',<>{fields([['物流渠道',String(raw.shipping_carrier||'—')],['物流单号',String(raw.tracking_number||'—')],['计费重量',typeof income.order_chargeable_weight==='number'?`${income.order_chargeable_weight} kg`:'—']])}{amounts([['买家支付运费','buyer_paid_shipping_fee'],['实际运费','actual_shipping_fee'],['Shopee 运费补贴','shopee_shipping_rebate'],['卖家运费折扣','seller_shipping_discount'],['退货运费','reverse_shipping_fee']],income)}</>)}
- {card('平台费用明细',amounts([['佣金','commission_fee'],['服务费','service_fee'],['交易手续费','seller_transaction_fee'],['联盟营销佣金（AMS）','order_ams_commission_fee'],['税费','escrow_tax']],income))}
+ {card('平台费用明细',amounts([['佣金','commission_fee'],['服务费','service_fee'],['交易手续费','seller_transaction_fee'],...(showCommission?[['联盟营销佣金（AMS）','order_ams_commission_fee'] as [string,string]]:[]),['税费','escrow_tax']],income))}
  {card('退款 / 退货信息',<>{order.rawReturns?.length?order.rawReturns.map((r:any)=><div key={r.return_sn} className={styles.returnRecord}>{fields([['申请编号',r.return_sn],['退款状态',({ACCEPTED:'已接受',CANCELLED:'已撤销',PROCESSING:'处理中',REQUESTED:'已申请',JUDGING:'平台审核中',CLOSED:'已关闭',SELLER_DISPUTE:'卖家争议中'} as Record<string,string>)[r.status]||r.status],['退款方式',r.return_solution===0?'退货退款':r.return_solution===1?'仅退款':'—'],['退货物流',({LOGISTICS_DELIVERY_DONE:'已送达',LOGISTICS_PICKUP_DONE:'已揽收',LOGISTICS_PENDING_ARRANGE:'待安排',LOGISTICS_REQUEST_CANCELED:'已撤销'} as Record<string,string>)[r.logistics_status]||r.logistics_status||'—'],['买家退款金额',cash(r.refund_amount)],['折扣前金额',cash(r.amount_before_discount)],['退款原因',r.text_reason||r.reason||'—']])}</div>):<p className="muted">{order.returnsComplete?'平台未返回关联退款申请。':'暂未取得完整退款记录。'}</p>}{income.order_adjustment?.length>0&&<details className={styles.help}><summary>订单结算调整</summary>{income.order_adjustment.map((a:any,i:number)=><p key={i}>{time(a.date)} · {a.adjustment_reason==='Return Refund Adjustment After Order Completed'?'订单完成后的退货退款调整':a.adjustment_reason} · {cash(a.amount)}</p>)}</details>}</>)}
  </div>;
 }

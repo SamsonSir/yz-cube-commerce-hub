@@ -104,11 +104,71 @@ test('historical ad periods query correct bounds, sum campaign days, and never s
 
 test('GMV report uses bounded read-only POST bodies and completes every item page',async()=>{
  setup();const pages:number[]=[];const upstream={read:async(_id:string,_actor:string,path:string,q:any,body:any)=>{
+ if(path.endsWith('get_product_campaign_daily_performance'))return {campaign_list:[{campaign_id:99,metrics_list:[{date:'01-11-2026',expense:5.01,broad_gmv:40},{date:'02-11-2026',expense:5,broad_gmv:20}]}]};
  if(path.endsWith('get_product_campaign_hourly_performance'))return {campaign_list:[{campaign_id:99,ad_name:'GMV',metrics_list:[{date:'02-11-2026',hour:1,expense:1,broad_gmv:4}]}]};assert.deepEqual(q,{});assert.equal(body.start_date,'01-11-2026');
  if(path.endsWith('get_gms_campaign_performance'))return {campaign_id:99,report:{expense:10,broad_gmv:60,broad_roi:6}};
  if(path.endsWith('get_gms_item_performance')){pages.push(body.offset);return {campaign_id:99,result_list:[{item_id:body.offset+1,report:{expense:5}}],has_next_page:body.offset===0};}throw Error(path);
- }};const r=await new CockpitCollector(upstream as any).shopPerformance(shop,'2026-11-01','2026-11-02');assert.equal(r.spend,1000);assert.equal(r.gmv,6000);assert.equal(r.items.length,2);assert.deepEqual(pages,[0,100]);assert.equal(r.complete,true);
+ }};const r=await new CockpitCollector(upstream as any).shopPerformance(shop,'2026-11-01','2026-11-02');assert.ok(r.campaignId);assert.equal(r.spend,1000);assert.equal(r.gmv,6000);assert.equal(r.items.length,2);assert.deepEqual(r.daily?.map(d=>d.spend),[501,500]);assert.equal(r.periodHistorical,true);assert.equal(r.hourSpend,null);assert.deepEqual(pages,[0,100]);assert.equal(r.complete,true);
 });
 test('explicit platform GMS campaign not-found is an absent campaign, not zero performance or a permission error',async()=>{
  setup();const c=new CockpitCollector({read:async()=>{throw {diagnostic:{upstreamCode:'ads_error_product_gms_campaign_not_found'}};}} as any);const r=await c.shopPerformance(shop,'2026-11-01','2026-11-02');assert.equal(r.available,false);assert.equal(r.complete,true);assert.equal('spend' in r,false);
+});
+
+test('missing GMV items, hours or daily rows preserve the independently verified period report',async()=>{
+ setup();
+ const upstream={read:async(_id:string,_actor:string,path:string)=>{
+  if(path.endsWith('get_gms_campaign_performance'))return {campaign_id:99,report:{expense:0,broad_gmv:0,broad_roi:0}};
+  if(path.endsWith('get_product_campaign_daily_performance'))return {campaign_list:[{campaign_id:99,metrics_list:[{date:'02-11-2026',expense:0,broad_gmv:0}]}]};
+  throw Error('读取失败');
+ }};
+ const r=await new CockpitCollector(upstream as any).shopPerformance(shop,'2026-11-01','2026-11-02');
+ assert.ok(r.campaignId);assert.equal(r.spend,0);assert.equal(r.available,true);assert.equal(r.itemsComplete,false);assert.equal(r.complete,false);
+ assert.equal(r.issues.length,3);assert.deepEqual(r.daily?.map(d=>d.spend),[null,0]);
+});
+
+test('scheduled GMV collection keeps the authorised shop and current-day comparison even if regular ads fail',async()=>{
+ setup();
+ const previous={mode:process.env.NODE_ENV,ads:process.env.COCKPIT_ADS_APP_ID,orders:process.env.COCKPIT_ORDER_APP_ID},realNow=Date.now;
+ let now=Date.parse('2026-12-07T04:04:00Z');Date.now=()=>now;
+ process.env.NODE_ENV='development';process.env.COCKPIT_ADS_APP_ID=shop.appId;process.env.COCKPIT_ORDER_APP_ID='other';
+ let reports=0;
+ const upstream={list:async()=>[shop],read:async(id:string,_actor:string,path:string)=>{
+  assert.equal(id,shop.id);
+  if(path.endsWith('get_product_level_campaign_id_list'))throw Error('普通计划读取失败');
+  if(path.endsWith('get_gms_campaign_performance')){reports++;return {campaign_id:99,report:{expense:10,broad_gmv:40,broad_roi:4}};}
+  if(path.endsWith('get_gms_item_performance'))return {result_list:[],has_next_page:false};
+  if(path.endsWith('get_product_campaign_hourly_performance'))return {campaign_list:[{campaign_id:99,metrics_list:[{date:'07-12-2026',hour:10,expense:1},{date:'07-12-2026',hour:11,expense:2}]}]};
+  throw Error(path);
+ }};
+ try{
+  const collector=new CockpitCollector(upstream as any);await collector.tick();now+=31*60000;await collector.tick();
+  const r=await collector.shopPerformance(shop,'2026-12-07','2026-12-07');
+  assert.ok(r.campaignId);assert.equal(reports,2);assert.equal(r.previousRoas,4);assert.equal(r.previousHourSpend,100);assert.equal(r.hourSpend,200);
+  assert.equal(collector.status()?.issues[0].message,'普通计划读取失败');
+ }finally{
+  Date.now=realNow;
+  for(const [key,v] of Object.entries({NODE_ENV:previous.mode,COCKPIT_ADS_APP_ID:previous.ads,COCKPIT_ORDER_APP_ID:previous.orders})){if(v===undefined)delete process.env[key];else process.env[key]=v;}
+ }
+});
+
+test('live campaign detail retains GMV daily data when ordinary ads fail and counts an overlapping plan only once',async()=>{
+ setup();
+ const {CockpitLiveController}=await import('../src/cockpit-live');
+ const savedAds=process.env.COCKPIT_ADS_APP_ID;process.env.COCKPIT_ADS_APP_ID=shop.appId;
+ let overlap=false;
+ const collector={
+  ads:async()=>{if(!overlap)throw Error('普通计划读取失败');return {campaigns:[{id:'1:99',platformId:'99',status:'paused',budget:2000}],issues:[],complete:true,at:'2026-12-07'};},
+  shopPerformance:async()=>({shop:shop.shopName,campaignId:'99',name:'全店 GMV Max',from:'2026-12-01',to:'2026-12-06',currency:'PHP',spend:20585,gmv:123100,available:true,complete:false,at:'2026-12-07',daily:[{date:'2026-12-06',spend:100,gmv:300}],items:[],itemsComplete:false,periodHistorical:true,issues:['商品明细未读全']}),
+  status:()=>null,
+ };
+ const client={shops:async()=>[shop],me:async()=>({id:'admin',email:'admin@example.com'})};
+ const live=new CockpitLiveController(client as any,collector as any,{list:()=>[]} as any),req={sessionId:'test'} as any;
+ try{
+  const query={connection:shop.id,from:'2026-12-01',to:'2026-12-06'};
+  const detail=await live.campaignDetail(req,'99',query);
+  assert.equal(detail.spend,20585);assert.equal(detail.daily.length,1);assert.equal(detail.status,'unknown');assert.equal(detail.budget,null);assert.equal(detail.itemsComplete,false);
+  overlap=true;const result=await live.workbench(req,query);
+  assert.equal(result.campaigns.length,1);assert.equal(result.campaigns[0].type,'gms');assert.equal(result.campaigns[0].spend,20585);
+  assert.equal(result.campaigns[0].status,'paused');assert.equal(result.campaigns[0].budget,2000);assert.equal(result.performancePending,true);
+ }finally{if(savedAds===undefined)delete process.env.COCKPIT_ADS_APP_ID;else process.env.COCKPIT_ADS_APP_ID=savedAds;}
 });

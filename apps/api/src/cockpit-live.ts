@@ -1,3 +1,4 @@
+import type {ScopedRequest} from './cockpit-members';
 import {metaObservations,pasObservations,saveCostObservations,requestCostRange,needsCostEvidence} from './cockpit-cost-ingestion';
 import {costEvidence,reconcileCosts} from './cockpit-costs';
 import {orderMatchesStatus,completedReturn,abnormalOrder} from './cockpit-order-policy';
@@ -12,7 +13,33 @@ import {CockpitCollector} from './cockpit-collector';
 import {localDate,mapLiveOrder} from './cockpit-metrics';
 export const liveOrder=mapLiveOrder;
 export function listOrder(o:SalesOrder){const {rawOrder,rawEscrow,rawReturns,...row}=o;return {...row,createdAt:typeof rawOrder?.create_time==='number'?rawOrder.create_time:null,items:(Array.isArray(rawOrder?.item_list)?rawOrder.item_list as any[]:[]).map(i=>({itemId:i.item_id,modelId:i.model_id,name:i.item_name||String(i.item_id),sku:i.model_sku||i.item_sku||null,image:typeof i.image_info?.image_url==='string'&&i.image_info.image_url.startsWith('https://')?i.image_info.image_url:null,quantity:i.model_quantity_purchased??null})),returnCompleted:completedReturn(o)};}
+// Expose only the fields rendered by the order-detail view. New platform
+// settlement fields stay private until their meaning has been checked.
+function scalarFields(source:unknown, names:string[]) {
+ const safe:Record<string,unknown>={};
+ if(!source||typeof source!=='object')return safe;
+ for(const name of names){const value=(source as Record<string,unknown>)[name];if(['string','number','boolean'].includes(typeof value))safe[name]=value;}
+ return safe;
+}
+export function detailWithoutCommission(order:SalesOrder) {
+ const raw=order.rawOrder, escrow=order.rawEscrow, income=escrow?.order_income as Record<string,unknown>|undefined;
+ const items=(value:unknown)=>Array.isArray(value)?value.map(i=>({...scalarFields(i,['item_id','model_id','item_name','item_sku','model_name','model_sku','quantity_purchased','model_quantity_purchased','discounted_price','model_discounted_price']),image_info:scalarFields(i?.image_info,['image_url'])})):undefined;
+ return {...listOrder(order),
+  rawOrder:raw?{...scalarFields(raw,['buyer_username','create_time','pay_time','payment_method','shipping_carrier','tracking_number','total_amount']),item_list:items(raw.item_list)}:undefined,
+  rawEscrow:escrow?{...scalarFields(escrow,['buyer_user_name']),buyer_payment_info:scalarFields(escrow.buyer_payment_info,['merchant_subtotal','seller_voucher','shopee_voucher','shopee_coins_redeemed','shipping_fee','buyer_total_amount']),
+   order_income:income?{...scalarFields(income,['buyer_payment_method','escrow_amount','total_adjustment_amount','escrow_amount_after_adjustment','order_chargeable_weight','buyer_paid_shipping_fee','actual_shipping_fee','shopee_shipping_rebate','seller_shipping_discount','reverse_shipping_fee','commission_fee','service_fee','seller_transaction_fee','escrow_tax']),items:items(income.items),order_adjustment:Array.isArray(income.order_adjustment)?income.order_adjustment.map(a=>scalarFields(a,['date','adjustment_reason','amount'])):undefined}:undefined}:null,
+  rawReturns:order.rawReturns?.map(r=>scalarFields(r,['return_sn','status','return_solution','logistics_status','refund_amount','amount_before_discount','text_reason','reason']))};
+}
 function range(q:Record<string,string>){const to=q.to||localDate(Date.now(),'PH'),from=q.from||to.slice(0,8)+'01';for(const d of [from,to])if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d)throw new BadRequestException('请选择有效日期');if(from>to||Date.parse(to)-Date.parse(from)>93*86400000)throw new BadRequestException('查询范围需在93天以内');if(to>localDate(Date.now(),'TW'))throw new BadRequestException('结束日期不能晚于今天');return {from,to};}
+export function adPeriod(q:Record<string,string>,region:string,now=Date.now()){
+ if(!['today','yesterday','7','30','month','lastMonth'].includes(q.period))return {from:q.from,to:q.to};
+ const end=new Date(localDate(now,region)+'T00:00:00Z'),start=new Date(end);
+ if(q.period==='yesterday'){start.setUTCDate(start.getUTCDate()-1);end.setUTCDate(end.getUTCDate()-1);}
+ if(q.period==='7'||q.period==='30')start.setUTCDate(start.getUTCDate()-Number(q.period)+1);
+ if(q.period==='month')start.setUTCDate(1);
+ if(q.period==='lastMonth'){start.setUTCDate(1);start.setUTCMonth(start.getUTCMonth()-1);end.setUTCDate(0);}
+ return {from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10)};
+}
 const problem=(shop:any,e:unknown)=>({shop:shop.shopName||shop.shopId,message:e instanceof Error?e.message:'读取未完成'});
 @Controller('cockpit')
 export class CockpitLiveController{
@@ -20,7 +47,7 @@ export class CockpitLiveController{
  private session(req:Request){return (req as Request&{sessionId:string}).sessionId;}
  private async shops(req:Request,q:Record<string,string>={},purpose:'commerce'|'ads'='commerce'){const appId=purpose==='ads'?process.env.COCKPIT_ADS_APP_ID:process.env.COCKPIT_ORDER_APP_ID;const rows=await this.client.shops(this.session(req));return rows.filter((s:any)=>!appId||s.appId===appId).filter((s:any)=>(!q.shop||s.shopName===q.shop||s.id===q.shop)&&(!q.market||s.region===q.market));}
  @Get('diagnostics') async diagnostics(@Req() req:Request){const connections=await this.client.shops(this.session(req));return {mode:'live',connections:connections.map(s=>({id:s.id,shop:s.shopName||s.shopId,purpose:s.appId===process.env.COCKPIT_ADS_APP_ID?'广告监控':'订单与结算',status:s.status,verifiedAt:s.verifiedAt,lastError:s.lastError})),jobs:this.collector.jobs()};}
- @Get('inbox') async inbox(@Req() req:Request){const shops=await this.shops(req,{},'ads'),names=shops.map(s=>s.shopName||s.shopId),state=loadWorkbench();return {pending:Object.values(state.events).filter(e=>e.source==='live'&&names.includes(e.shop)&&!state.handled[e.id]).length};}
+ @Get('inbox') async inbox(@Req() req:Request){const shops=await this.shops(req,{},'ads'),ids=new Set(shops.map(s=>s.shopId)),state=loadWorkbench();return {pending:Object.values(state.events).filter(e=>e.source==='live'&&ids.has(e.campaignId.split(':')[0])&&!state.handled[e.id]).length};}
  @Get('replay') replay(){return {mode:'live',from:null,to:null,coverage:'实时平台读取',recordedAt:null};}
  @Get('sales') async sales(@Req() req:Request,@Query() q:Record<string,string>){
   const {from,to}=range(q),allShops=await this.shops(req),shops=allShops.filter(s=>(!q.shop||s.shopName===q.shop||s.id===q.shop)&&(!q.market||s.region===q.market)),orders:SalesOrder[]=[],issues:any[]=[];let complete=true,returnsComplete=true;const collectedAt:string[]=[],syncProgress:any[]=[];
@@ -45,18 +72,42 @@ export class CockpitLiveController{
   const {from,to}=range(q),commerce=await this.shops(req,q),ads=await this.shops(req,{},'ads'),rows:any[]=[],issues:any[]=[];
   for(const shop of commerce){try{
    const currency=({PH:'PHP',MY:'MYR',SG:'SGD',TH:'THB',VN:'VND',ID:'IDR',TW:'TWD',BR:'BRL'} as Record<string,string>)[shop.region];if(q.currency&&q.currency!==currency)continue;
-   const sales=await this.collector.salesView(shop,from,to),netSales=sales.complete?summarizeSales(sales.orders).net:null;
+   const scope=(req as ScopedRequest).cockpitScope;const sales=await this.collector.salesView(shop,from,to),netSales=scope?.sales!==false&&sales.complete?summarizeSales(sales.orders).net:null;
    const adShop=ads.find(a=>a.shopId===shop.shopId);let adSpend:number|null=null,daily:any[]=[];
    if(adShop)try{const result=await this.collector.adCosts(adShop,from,to);adSpend=result.adSpend;daily=result.daily;}catch(e){issues.push(problem(shop,e));}
-   const evidence=costEvidence(shop.shopId,currency,from,to),costs=reconcileCosts(adSpend,netSales,evidence),orders=(sales.orders as SalesOrder[]).filter(o=>o.status!=='待付款'),commission=orders.length&&orders.every(o=>typeof (o.rawEscrow as any)?.order_income?.order_ams_commission_fee==='number')?orders.reduce((n,o)=>n+Math.round((o.rawEscrow as any).order_income.order_ams_commission_fee*100),0):null;
+   const evidence=costEvidence(shop.shopId,currency,from,to),costs=reconcileCosts(adSpend,netSales,evidence),orders=(sales.orders as SalesOrder[]).filter(o=>o.status!=='待付款'),commission=scope?.commission!==false&&orders.length&&orders.every(o=>typeof (o.rawEscrow as any)?.order_income?.order_ams_commission_fee==='number')?orders.reduce((n,o)=>n+Math.round((o.rawEscrow as any).order_income.order_ams_commission_fee*100),0):null;
    if(shop.region==='PH'&&needsCostEvidence(evidence))try{requestCostRange(shop.shopId,currency,from,to);}catch(e){issues.push(problem(shop,e));}
    rows.push({shop:shop.shopName||shop.shopId,market:shop.region,currency,from,to,netSales,commission,...costs,costCollectedAt:evidence?.collectedAt||null,bonusGranted:evidence?.bonusGranted??null,giftIssue:evidence?.giftIssue??null,giftBasis:evidence?.giftBasis??null,giftCollectedAt:evidence?.giftCollectedAt??null,daily,complete:costs.fees!==null&&!costs.conflict,commissionBasis:'订单结算',missing:[...(costs.cash===null?['站内现金花费来源']:[]),...(costs.meta===null?['Meta费用来源']:[])]});
   }catch(e){issues.push(problem(shop,e));}}
   return {rows,issues};
  }
- @Get('orders/:sn') async detail(@Req() req:Request,@Param('sn') sn:string,@Query('shop') name:string,@Query('connection') connection:string){if(!/^[A-Za-z0-9]{5,40}$/.test(sn))throw new BadRequestException('订单编号无效');const shops=await this.shops(req),matches=shops.filter(s=>connection?s.id===connection:s.shopName===name);if(matches.length!==1)throw new BadRequestException('请选择对应的已授权店铺');return this.collector.detail(matches[0],sn);}
- private async campaigns(req:Request,q:Record<string,string>){const shops=await this.shops(req,q,'ads'),commerce=await this.shops(req),campaigns:any[]=[],issues:any[]=[];let complete=true;const collectedAt:string[]=[];if(!shops.length){complete=false;issues.push({shop:'广告授权',message:'请在店铺管理中完成本系统广告应用的真实店铺授权'});}for(const shop of shops){try{const erp=commerce.find(s=>s.shopId===shop.shopId),r=await this.collector.ads({...shop,commerceId:erp?.id},q.from,q.to);campaigns.push(...r.campaigns);issues.push(...r.issues);complete&&=r.complete;collectedAt.push(r.at);try{const g:any=await this.collector.shopPerformance({...shop,commerceId:erp?.id},q.from||localDate(Date.now(),shop.region),q.to||localDate(Date.now(),shop.region));if(g.available&&g.campaignId)campaigns.push({id:shop.shopId+':'+g.campaignId,platformId:g.campaignId,connectionId:shop.id,name:g.name||'GMV Max',shop:shop.shopName||shop.shopId,market:shop.region,currency:g.currency,status:'unknown',type:'gms',budget:null,targetRoas:null,productIds:g.items.map((i:any)=>i.item_id),spend:g.spend,gmv:g.gmv,roas:g.roas,hours:g.hours,products:g.items.map((i:any)=>({id:i.item_id,name:i.name||'商品 '+i.item_id,image:i.image||null,spend:typeof i.report?.expense==='number'?Math.round(i.report.expense*100):null,gmv:typeof i.report?.broad_gmv==='number'?Math.round(i.report.broad_gmv*100):null,orders:i.report?.broad_order??null})),previousHourSpend:null,hourSpend:null,previousRoas:null,historical:false,date:g.to,isGms:true,periodHistorical:g.from!==localDate(Date.now(),shop.region)||g.to!==localDate(Date.now(),shop.region)});}catch(e){issues.push(problem(shop,e));}}catch(e){complete=false;issues.push(problem(shop,e));}}return {shops,campaigns,issues,complete,collectedAt:collectedAt.sort()[0]||null};}
- @Get('workbench') async workbench(@Req() req:Request,@Query() q:Record<string,string>){if(q.from||q.to){const r=range({...q,from:q.from||q.to,to:q.to||q.from});if(Date.parse(r.to)-Date.parse(r.from)>30*86400000)throw new BadRequestException('广告单次查询最多31天');q={...q,...r};}const result=await this.campaigns(req,q),state=recordWorkbenchEvents(result.campaigns.filter(c=>!c.periodHistorical),'live'),me=await this.client.me(this.session(req)),names=result.shops.map((s:any)=>s.shopName||s.shopId),options=(await this.shops(req,{market:q.market},'ads')).map(s=>s.shopName||s.shopId);return {mode:'live',source:'live',version:state.version,member:{id:'admin',name:me.email,role:'admin',shops:names,sales:true,commission:true,enabled:true},members:[],shopOptions:options,campaigns:result.campaigns.map(c=>{const {hours,products,...row}=c;return {...row,riskReasons:c.periodHistorical?[]:triggered(c,effectiveRule(state,c.id))};}),costs:[],alerts:Object.values(state.events).filter(a=>a.source==='live'&&names.includes(a.shop)).map(a=>({...a,handled:state.handled[a.id]||null})).sort((a,b)=>b.date.localeCompare(a.date)),rules:state.rules,adjustments:state.adjustments,notifications:null,edits:this.edits.list(result.shops.map(s=>s.id)),today:localDate(Date.now(),'PH'),recordedAt:null,collectedAt:result.collectedAt,collector:this.collector.status(),issues:result.issues,performancePending:!result.complete,trendWarming:result.campaigns.some(c=>!c.periodHistorical&&c.previousRoas===null)};}
+ @Get('orders/:sn') async detail(@Req() req:Request,@Param('sn') sn:string,@Query('shop') name:string,@Query('connection') connection:string){if(!/^[A-Za-z0-9]{5,40}$/.test(sn))throw new BadRequestException('订单编号无效');const shops=await this.shops(req),matches=shops.filter(s=>connection?s.id===connection:s.shopName===name);if(matches.length!==1)throw new BadRequestException('请选择对应的已授权店铺');const order=await this.collector.detail(matches[0],sn);return (req as ScopedRequest).cockpitScope?.commission===false?detailWithoutCommission(order):order;}
+ private async campaigns(req:Request,q:Record<string,string>){
+  const shops=await this.shops(req,q,'ads'),commerce=await this.shops(req),campaigns:any[]=[],issues:any[]=[],collectedAt:string[]=[];
+  let complete=shops.length>0;
+  if(!complete)issues.push({shop:'广告授权',message:'请在店铺管理中完成本系统广告应用的真实店铺授权'});
+  for(const shop of shops){
+   const connected={...shop,commerceId:commerce.find(s=>s.shopId===shop.shopId)?.id},dates=adPeriod(q,shop.region),today=localDate(Date.now(),shop.region);
+   try{
+    const r=await this.collector.ads(connected,dates.from,dates.to);
+    campaigns.push(...r.campaigns);issues.push(...r.issues);complete&&=r.complete;collectedAt.push(r.at);
+   }catch(e){complete=false;issues.push(problem(shop,e));}
+   try{
+    const g=await this.collector.shopPerformance(connected,dates.from||today,dates.to||today);
+    collectedAt.push(g.at);complete&&=g.complete;
+    for(const message of g.issues)issues.push({shop:g.shop,message:'全店 GMV Max：'+message});
+    if(!g.available||!g.campaignId)continue;
+    const row={id:shop.shopId+':'+g.campaignId,platformId:g.campaignId,connectionId:shop.id,name:g.name,shop:g.shop,market:shop.region,currency:g.currency,status:'unknown',type:'gms',budget:null,targetRoas:null,
+     productIds:g.items.map((i:any)=>i.item_id),products:g.items.map((i:any)=>({id:i.item_id,name:i.name||'商品 '+i.item_id,image:i.image||null,spend:typeof i.report?.expense==='number'?Math.round(i.report.expense*100):null,gmv:typeof i.report?.broad_gmv==='number'?Math.round(i.report.broad_gmv*100):null,orders:i.report?.broad_order??null})),
+     spend:g.spend,gmv:g.gmv,roas:g.roas,hours:g.hours,daily:g.daily,reportIssues:g.issues,itemsComplete:g.itemsComplete,previousHourSpend:g.previousHourSpend,hourSpend:g.hourSpend,previousRoas:g.previousRoas,historical:false,date:g.to,from:g.from,to:g.to,isGms:true,periodHistorical:g.periodHistorical};
+    const existing=campaigns.findIndex(c=>c.id===row.id);
+    if(existing<0)campaigns.push(row);
+    else campaigns[existing]={...row,status:campaigns[existing].status||row.status,budget:campaigns[existing].budget??null,targetRoas:campaigns[existing].targetRoas??null};
+   }catch(e){complete=false;issues.push({shop:shop.shopName||shop.shopId,message:'全店 GMV Max：'+problem(shop,e).message});}
+  }
+  return {shops,campaigns,issues,complete,collectedAt:collectedAt.sort()[0]||null};
+ }
+ @Get('workbench') async workbench(@Req() req:Request,@Query() q:Record<string,string>){if(q.from||q.to){const r=range({...q,from:q.from||q.to,to:q.to||q.from});if(Date.parse(r.to)-Date.parse(r.from)>30*86400000)throw new BadRequestException('广告单次查询最多31天');q={...q,...r};}const result=await this.campaigns(req,q),state=recordWorkbenchEvents(result.campaigns.filter(c=>!c.periodHistorical),'live'),me=await this.client.me(this.session(req)),names=result.shops.map((s:any)=>s.shopName||s.shopId),options=(await this.shops(req,{market:q.market},'ads')).map(s=>s.shopName||s.shopId);const scope=(req as ScopedRequest).cockpitScope;const member={id:me.id,name:scope?.name||me.email,role:scope?.role||'admin',shops:names,sales:scope?.sales??true,commission:scope?.commission??true,enabled:true};const campaignIds=new Set(result.campaigns.map(c=>c.id));return {mode:'live',source:'live',version:state.version,member,members:[],shopOptions:options,campaigns:result.campaigns.map(c=>{const {hours,products,...row}=c;return {...row,riskReasons:c.periodHistorical?[]:triggered(c,effectiveRule(state,c.id))};}),costs:[],alerts:Object.values(state.events).filter(a=>{const shop=result.shops.find(s=>s.shopId===a.campaignId.split(':')[0]);if(a.source!=='live'||!shop)return false;const dates={from:q.from,to:q.to};return (!dates.from||a.date>=dates.from)&&(!dates.to||a.date<=dates.to);}).map(a=>({...a,handled:state.handled[a.id]||null})).sort((a,b)=>b.date.localeCompare(a.date)),rules:member.role==='admin'?state.rules:state.rules.filter(r=>!r.campaignId||campaignIds.has(r.campaignId)),adjustments:member.role==='admin'?state.adjustments:Object.fromEntries(Object.entries(state.adjustments).filter(([id])=>campaignIds.has(id))),notifications:null,edits:this.edits.list(result.shops.map(s=>s.id)),today:localDate(Date.now(),'PH'),recordedAt:null,collectedAt:result.collectedAt,collector:member.role==='admin'?this.collector.status():null,issues:result.issues,performancePending:!result.complete,trendWarming:result.campaigns.some(c=>!c.periodHistorical&&c.previousRoas===null)};}
 
  @Get('campaigns/:id') async campaignDetail(@Req() req:Request,@Param('id') id:string,@Query() q:Record<string,string>){
   if(!/^\d{1,15}$/.test(id))throw new BadRequestException('广告计划编号无效');
@@ -82,5 +133,5 @@ export class CockpitLiveController{
   if(!shop)throw new BadRequestException('请选择本系统已授权的广告店铺');
   const me=await this.client.me(this.session(req));return this.edits.reconcile(shop.id,me.id,id);
  }
- @Post('workbench') async write(@Req() req:Request,@Body() b:any){if(!['rule','handle','adjustment'].includes(b?.action))throw new BadRequestException('当前阶段开放规则、预警处理和投放草稿');const {campaigns}=await this.campaigns(req,{}),me=await this.client.me(this.session(req));return mutateWorkbench('admin',{...b,source:'live'},{campaigns,actor:me.email});}
+ @Post('workbench') async write(@Req() req:Request,@Body() b:any){if(!['rule','handle','adjustment'].includes(b?.action))throw new BadRequestException('当前阶段开放规则、预警处理和投放草稿');const {campaigns,shops}=await this.campaigns(req,{}),me=await this.client.me(this.session(req));const scope=(req as ScopedRequest).cockpitScope;const member=scope?{...scope,id:me.id,shops:campaigns.map(c=>c.shop)}:undefined;return mutateWorkbench('admin',{...b,source:'live'},{campaigns,actor:me.email,member,shopIds:shops.map(s=>s.shopId)});}
 }

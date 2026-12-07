@@ -1,4 +1,4 @@
-import {proveGiftUsage,type GiftBaseline,type WalletSnapshots} from './cockpit-gift-proof';
+import {proveGiftUsage,validateGiftLedger,type GiftBaseline,type WalletSnapshots} from './cockpit-gift-proof';
 import {BadRequestException} from '@nestjs/common';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
@@ -53,7 +53,7 @@ export function saveCostObservations(rows:CostEvidence[]){
 }
 
 /** PAS credits use 100,000 units per peso, verified against the same UI and CSV export. */
-export function pasObservations(shopId:string,currency:string,from:string,to:string,ledger:any,collectedAt:string,catalog?:any,snapshots?:WalletSnapshots):CostEvidence{
+export function pasObservations(shopId:string,currency:string,from:string,to:string,ledger:any,collectedAt:string,catalog?:any,snapshots?:WalletSnapshots,priorLedger?:any):CostEvidence{
  const days=daysInRange(from,to);if(currency!=='PHP'||!ledger||!Number.isInteger(ledger.total)||ledger.total<0||!Array.isArray(ledger.rows)||ledger.rows.length!==ledger.total)return reject('广告钱包流水分页不完整');
  const seen=new Set<string>();let granted=0,used=0,paid=0,deductions=0,splitComplete=true;
  const groups=new Set(['topup','deduction']);
@@ -69,23 +69,64 @@ export function pasObservations(shopId:string,currency:string,from:string,to:str
   }
   if(![granted,used,paid].every(Number.isSafeInteger))return reject('广告流水金额超出可核算范围');
  }
- const base={shopId,currency,from,to,bonusGranted:Math.round(granted/1000),giftCollectedAt:collectedAt,giftTransactions:ledger.total};
+ // Keep an observation of a zero wallet. Only a later, complete closed-day ledger
+ // can promote this intraday observation to the following day's opening.
+ const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
+ const start=Date.parse(to+'T00:00:00+08:00'),end=start+86400000,observed=Date.parse(collectedAt);
+ const coherent=(v:WalletSnapshots['after'])=>[v.at,v.total,v.paid].every(n=>Number.isSafeInteger(n)&&n>=0)&&v.free===0&&v.paid===v.total&&v.frozen===0&&v.overdue===0;
+ const old=costEvidence(shopId,currency,from,to);
+ let point=old?.giftZeroPoint??null;
+ if(snapshots?.shopId===shopId&&snapshots.currency===currency&&coherent(snapshots.before)&&coherent(snapshots.after)&&
+    snapshots.before.at>=start&&snapshots.after.at<end&&snapshots.after.at>=snapshots.before.at&&snapshots.after.at-snapshots.before.at<=300000&&
+    snapshots.after.at<=observed&&observed<=Date.now()+60000&&snapshots.before.total===snapshots.after.total)point=snapshots.after;
+ const next=new Date(Date.parse(to)+86400000).toISOString().slice(0,10);
+ let nextGiftBaseline:GiftBaseline|null=null;
+ if(point&&observed>=end&&to<today&&catalog&&Number.isSafeInteger(catalog.total)&&catalog.total===catalog.entries?.length){
+  try{
+   validateGiftLedger(ledger,from,to);
+   const dayRows=ledger.rows.filter((r:any)=>r.date*1000>=start);
+   const grants=dayRows.filter((r:any)=>r.free_credit>0&&r.transaction_group==='topup');
+   const batches=catalog.entries.filter((e:any)=>e.received_time*1000>=start&&e.received_time*1000<end);
+   const times=new Set<number>();
+   const safe=grants.length===batches.length&&grants.every((r:any)=>{
+    const t=Number(r.transaction_id.split('_').at(-1));
+    if(!Number.isSafeInteger(t)||t*1000>=point!.at-1000||times.has(t))return false;
+    times.add(t);return batches.some((e:any)=>e.received_time===t&&e.amount===r.free_credit);
+   });
+   const cap=point.paid+dayRows.filter((r:any)=>r.transaction_group==='topup').reduce((n:number,r:any)=>n+r.paid_credit,0);
+   if(safe&&Number.isSafeInteger(cap))nextGiftBaseline={shopId,currency,date:next,free:0,paidPriorityCap:cap,basis:'日内实测赠金余额为零，完整日结流水与额度目录核实此后无赠金增加'};
+  }catch{/* Unclassified adjustments preclude carrying a zero opening. */}
+ }
+ const base={shopId,currency,from,to,bonusGranted:Math.round(granted/1000),giftCollectedAt:collectedAt,giftTransactions:ledger.total,giftZeroPoint:point,nextGiftBaseline,giftUsedUnits:null,walletProof:null};
+ if(splitComplete&&!deductions&&catalog&&observed>=end)return {...base,giftUsedUnits:0,bonusUsed:0,cashSpend:0,giftIssue:null,giftBasis:'完整流水无广告扣款'};
  // Zero-valued split fields on a positive deduction mean unavailable, never zero usage.
  if(!splitComplete||!deductions){
   const unknown:CostEvidence={...base,bonusUsed:null,cashSpend:null,giftBasis:null,giftIssue:'已取得完整交易流水，但扣款记录没有可核对的现金/赠金拆分'};
   const file=resolve(dirname(costEvidencePath()),'gift-proof-inputs.json');
-  if(!existsSync(file)||!catalog)return unknown;
+  if(!catalog)return unknown;
   try{
-   const context=JSON.parse(readFileSync(file,'utf8')) as {baselines:GiftBaseline[];hours:Record<string,Record<string,any[]>>};
-   const baseline=context.baselines.find(b=>b.shopId===shopId&&b.currency===currency&&b.date===from);
+   const context=(existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{baselines:[],hours:{}}) as {baselines:GiftBaseline[];hours:Record<string,Record<string,any[]>>};
+   const yesterday=new Date(Date.parse(from)-86400000).toISOString().slice(0,10);
+   let baseline=context.baselines.find(b=>b.shopId===shopId&&b.currency===currency&&b.date===from)??costEvidence(shopId,currency,yesterday,yesterday)?.nextGiftBaseline;
+   if(!baseline&&priorLedger&&from.slice(-2)!=='01'){
+    const month=from.slice(0,8)+'01',beforeMonth=new Date(Date.parse(month)-86400000).toISOString().slice(0,10);
+    const initial=context.baselines.find(b=>b.shopId===shopId&&b.currency===currency&&b.date===month)??costEvidence(shopId,currency,beforeMonth,beforeMonth)?.nextGiftBaseline;
+    if(initial){
+     const previousWalletProof=costEvidence(shopId,currency,month,yesterday)?.walletProof??undefined;
+     const previous=proveGiftUsage({shopId,currency,from:month,to:yesterday,baseline:initial,ledger:priorLedger,catalog,periodClosed:true,hours:context.hours?.[shopId],previousWalletProof,collectedAt});
+     const grants=priorLedger.rows.filter((r:any)=>r.transaction_group==='topup');
+     const credited=grants.reduce((n:number,r:any)=>n+r.free_credit,0);
+     const cap=initial.paidPriorityCap+grants.filter((r:any)=>r.topup?.expiry_date!==0).reduce((n:number,r:any)=>n+r.paid_credit,0);
+     if(previous.rawUsed===credited&&Number.isSafeInteger(cap))baseline={...initial,date:from,paidPriorityCap:cap,basis:'完整月初至前日流水证明期末赠金已归零'};
+    }
+   }
    if(!baseline)return unknown;
-   const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
    const previousWalletProof=costEvidence(shopId,currency,from,to)?.walletProof??undefined;
    const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,collectedAt,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today});
-   return {...base,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
+   return {...base,giftUsedUnits:proof.rawUsed,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
   }catch(e){return {...unknown,giftIssue:e instanceof Error?e.message:'赠金组合核对未通过'};}
  }
- return {...base,bonusUsed:Math.round(used/1000),cashSpend:Math.round(paid/1000),giftIssue:null,giftBasis:'广告扣款流水直接拆分'};
+ return {...base,giftUsedUnits:used,bonusUsed:Math.round(used/1000),cashSpend:Math.round(paid/1000),giftIssue:null,giftBasis:'广告扣款流水直接拆分'};
 }
 
 export type CostQuery={shopId:string;currency:string;from:string;to:string;requestedAt:string};

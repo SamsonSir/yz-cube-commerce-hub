@@ -1,4 +1,5 @@
 'use client';
+import {useCockpitIdentity} from '@/lib/cockpit-access';
 import {Composition,Metric,Panel,money,percent} from './prototype-ui';
 import {marketingCoverage,type MarketingField} from './marketing-totals';
 import type {FinanceRow} from './sales-views';
@@ -13,7 +14,8 @@ type Props = {
   onCost:(rows:FinanceRow[],title:string)=>void;
 };
 export function MarketingOverview({shops,groups,finance,chart,loading,onCost}:Props) {
-  const coverage=marketingCoverage(shops,finance);
+  const commission=useCockpitIdentity()?.commission??false;
+  const coverage=marketingCoverage(shops,finance,commission);
   const cards=[
     ['营销费用','fees','现金广告费＋Meta，不含达人佣金'],
     ['营销费用率','rate','营销费用 ÷ 实际销售额'],
@@ -43,7 +45,7 @@ export function MarketingOverview({shops,groups,finance,chart,loading,onCost}:Pr
       });
       return <div key={group.currency}>{coverage.length>1&&<h3>{group.currency}</h3>}<Composition items={items} currency={group.currency}/></div>;
     })}</Panel>:<><h2 className={styles.sectionTitle}>营销投入</h2><div className={styles.metricsSix}>
-      {cards.map(([title,field,hint],i)=><Metric key={field} title={title} hint={hint} main={i===0} onClick={()=>onCost(finance,title)}
+      {cards.filter(([,field])=>commission||field!=='commission').map(([title,field,hint],i)=><Metric key={field} title={title} hint={hint} main={i===0} onClick={()=>onCost(finance,title)}
         value={coverage.length?coverage.map(group=><span key={group.currency} style={{display:'block'}}>{coverage.length>1&&group.currency+' '}{value(group,field)}</span>):wait}/>)}
     </div></>}
     {!loading&&coverage.flatMap(group=>group.missing.map(({shop,fields})=><p key={group.currency+shop} className={styles.inlineNote}>

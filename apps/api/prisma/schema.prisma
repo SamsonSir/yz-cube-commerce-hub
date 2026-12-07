@@ -10,6 +10,7 @@ model User {
   email String @unique
   passwordHash String
   role String @default("ADMIN")
+  cockpitMember CockpitMember?
   sessions Session[]
   grants DevelopmentGrant[]
   createdAt DateTime @default(now())
@@ -77,4 +78,15 @@ model DevelopmentGrant {
   connection ShopConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   tools String[]
   @@unique([userId, connectionId])
+}
+
+model CockpitMember {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String
+  shops String[] @default([])
+  sales Boolean @default(false)
+  commission Boolean @default(false)
+  enabled Boolean @default(true)
+  revision Int @default(1)
 }

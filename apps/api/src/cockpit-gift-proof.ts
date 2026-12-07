@@ -75,7 +75,7 @@ export function proveGiftUsage(input:{shopId:string;currency:string;from:string;
    const used=total-after.free;
    const deductions=ledger.rows.filter(r=>r.transaction_group==='deduction');
    if(deductions.reduce((n,r)=>n+r.free_credit,0)<=used&&used<=deductions.reduce((n,r)=>n+r.amount,0)){
-    return {bonusUsed:Math.round(used/1000),basis:'零赠金期初＋完整到账流水及未过期批次－同期核实的钱包赠金余额',proofs:[],walletProof:{snapshots,grantsKey}};
+    return {rawUsed:used,bonusUsed:Math.round(used/1000),basis:'零赠金期初＋完整到账流水及未过期批次－同期核实的钱包赠金余额',proofs:[],walletProof:{snapshots,grantsKey}};
    }
   }
  }
@@ -106,5 +106,5 @@ export function proveGiftUsage(input:{shopId:string;currency:string;from:string;
   if(!safe(lower)||lower<2*g.amount+baseline.paidPriorityCap)error('没有足够的有效期内合资格消耗证明赠金已用完');
   proofs.push({date,granted:g.amount,eligibleSpendLowerBound:lower,requiredSpend:2*g.amount+baseline.paidPriorityCap,scope:g.scope});
  }
- return {bonusUsed:Math.round(total/1000),basis:'零赠金期初＋完整到账批次＋官方1:1扣用规则＋到期前合资格消耗下界核对',proofs};
+ return {rawUsed:total,bonusUsed:Math.round(total/1000),basis:'零赠金期初＋完整到账批次＋官方1:1扣用规则＋到期前合资格消耗下界核对',proofs};
 }

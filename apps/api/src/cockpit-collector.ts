@@ -1,4 +1,4 @@
-import {marketCurrency} from './cockpit-metrics';
+import {marketCurrency,minor} from './cockpit-metrics';
 import {Injectable} from '@nestjs/common';
 import {Interval} from '@nestjs/schedule';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
@@ -84,7 +84,7 @@ export class CockpitCollector{
   }catch(e){financeError=fail(e);returnsComplete=false;}
   return {...mapLiveOrder(raw,shop,escrow,[...related.values()],returnsComplete),financeError};
  }
- private snapshot(c:Campaign,now=Date.now()){
+ private snapshot(c:Pick<Campaign,'id'|'date'|'spend'|'gmv'|'roas'|'previousRoas'>,now=Date.now()){
   const key=c.id,points=(this.state.points[key]||[]).filter(p=>p.at>now-48*3600000),baseline=points.filter(p=>p.date===c.date&&p.roas!==null&&p.at<=now-30*60000&&p.at>=now-36*60000).sort((a,b)=>b.at-a.at)[0];
   c.previousRoas=baseline?.roas??null;
   if(!points.length||now-points[points.length-1].at>=240000)points.push({at:now,date:c.date,spend:c.spend,gmv:c.gmv,roas:c.roas});this.state.points[key]=points;
@@ -105,16 +105,77 @@ export class CockpitCollector{
   const dates=new Set(daily.map(r=>r.date)),expected=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1,complete=dates.size===expected&&daily.length===expected&&daily.every(r=>typeof r.expense==='number'&&Number.isFinite(r.expense));
   return {adSpend:complete?daily.reduce((n,r)=>n+Math.round(r.expense*100),0):null,complete,daily:daily.map(r=>({date:String(r.date).split('-').reverse().join('-'),expense:typeof r.expense==='number'?Math.round(r.expense*100):null}))};
  });}
- async shopPerformance(shop:any,from:string,to:string){return this.cached(this.key(shop,'shop-gmv',from,to),300000,async()=>{
-  const q={start_date:platformDate(from),end_date:platformDate(to)};let r:any;try{r=await this.read(shop,'get_gms_campaign_performance',q);}catch(e){if((e as any)?.diagnostic?.upstreamCode==='ads_error_product_gms_campaign_not_found')return {shop:shop.shopName||shop.shopId,currency:marketCurrency[shop.region],campaignId:null,from,to,available:false,items:[],complete:true,reason:'所选期间平台未找到此类推广计划'};throw e;}
-  if(!r.campaign_id||!r.report||typeof r.report!=='object')return {shop:shop.shopName||shop.shopId,currency:marketCurrency[shop.region],campaignId:null,from,to,available:false,items:[],complete:false};
-  const items:any[]=[];let complete=true;const seen=new Set<number>();
-  for(let offset=0;;offset+=100){const page=await this.read(shop,'get_gms_item_performance',{...q,campaign_id:String(r.campaign_id),offset:String(offset),limit:'100'});if(!Array.isArray(page.result_list))throw Error('全店推广商品报表未完整返回');for(const i of page.result_list){if(seen.has(i.item_id))throw Error('全店推广商品分页重复');seen.add(i.item_id);items.push(i);}if(!page.has_next_page)break;if(offset>=99900){complete=false;break;}}
-  let hours:any[]=[],name='GMV Max 推广',hoursIssue:string|null=null;try{const h=await this.read(shop,'get_product_campaign_hourly_performance',{campaign_id_list:String(r.campaign_id),performance_date:platformDate(to)}),campaign=h.campaign_list?.find((c:any)=>String(c.campaign_id)===String(r.campaign_id));if(!campaign)throw Error('missing campaign');hours=campaignMetrics([],campaign.metrics_list,to,shop.region).hours;name=campaign.ad_name||name;}catch{hoursIssue='小时表现读取未完成';}const report=r.report;return {shop:shop.shopName||shop.shopId,currency:marketCurrency[shop.region],campaignId:String(r.campaign_id),name,hours,hoursIssue,from,to,available:true,complete,spend:typeof report.expense==='number'?Math.round(report.expense*100):null,gmv:typeof report.broad_gmv==='number'?Math.round(report.broad_gmv*100):null,roas:typeof report.broad_roi==='number'?report.broad_roi:null,items};
+ async shopPerformance(shop:any,from:string,to:string){return this.cached(this.key(shop,'shop-gmv-v2',from,to),300000,async()=>{
+  const q={start_date:platformDate(from),end_date:platformDate(to)};
+  const base={shop:shop.shopName||shop.shopId,currency:marketCurrency[shop.region],from,to,at:new Date().toISOString()};
+  let result:any;
+  try{result=await this.read(shop,'get_gms_campaign_performance',q);}
+  catch(e){
+   if((e as any)?.diagnostic?.upstreamCode!=='ads_error_product_gms_campaign_not_found')throw e;
+   return {...base,campaignId:null,available:false,items:[],complete:true,issues:[],reason:'所选期间平台未找到此类推广计划'};
+  }
+  if(!result.campaign_id||!result.report||typeof result.report!=='object')throw Error('平台未返回全店 GMV Max 计划编号或期间报表');
+  const campaignId=String(result.campaign_id),idList={campaign_id_list:campaignId};
+  const items:any[]=[],issues:string[]=[],seen=new Set<number>();
+  let itemsComplete=false;
+  try{
+   for(let offset=0;offset<=99900;offset+=100){
+    const page=await this.read(shop,'get_gms_item_performance',{...q,campaign_id:campaignId,offset:String(offset),limit:'100'});
+    if(!Array.isArray(page.result_list)||page.has_next_page&&!page.result_list.length)throw Error('平台未完整返回商品分页');
+    for(const item of page.result_list){
+     if(!Number.isSafeInteger(item.item_id)||seen.has(item.item_id))throw Error('商品编号缺失或分页重复');
+     seen.add(item.item_id);items.push(item);
+    }
+    if(!page.has_next_page){itemsComplete=true;break;}
+   }
+   if(!itemsComplete)throw Error('商品数量超过读取范围');
+  }catch(e){issues.push('商品明细未读全：'+fail(e));}
+  const today=localDate(Date.now(),shop.region),isCurrent=from===today&&to===today;
+  const metrics=async(operation:string,query:Record<string,string>)=>{
+   const data=await this.read(shop,operation,{...idList,...query});
+   const row=data.campaign_list?.find((c:any)=>String(c.campaign_id)===campaignId);
+   if(!Array.isArray(row?.metrics_list))throw Error('平台未返回该计划明细');
+   return row;
+  };
+  let name='全店 GMV Max',hoursIssue:string|null=null,hourly=campaignMetrics([],[],to,shop.region);
+  try{
+   const row=await metrics('get_product_campaign_hourly_performance',{performance_date:platformDate(to)});
+   hourly=campaignMetrics([],row.metrics_list,to,shop.region);name=row.ad_name||name;
+   if(!hourly.hours.length)throw Error('平台未返回所选日期的分时数据');
+  }catch(e){hoursIssue='分时表现未读全：'+fail(e);issues.push(hoursIssue);}
+  const daily:NonNullable<Campaign['daily']>=[];
+  if(!isCurrent){
+   try{
+    const row=await metrics('get_product_campaign_daily_performance',q);
+    name=row.ad_name||name;
+    const byDate=new Map<string,any>();
+    for(const m of row.metrics_list){
+     const date=platformDate(String(m.date));
+     if(date<from||date>to)continue;
+     if(byDate.has(date))throw Error('平台返回重复日期');
+     byDate.set(date,m);
+    }
+    for(let t=Date.parse(from);t<=Date.parse(to);t+=86400000){
+     const date=new Date(t).toISOString().slice(0,10),m=byDate.get(date);
+     daily.push({date,spend:minor(m?.expense),gmv:minor(m?.broad_gmv)});
+    }
+    if(daily.some(d=>d.spend===null||d.gmv===null))throw Error('部分日期或金额缺失');
+   }catch(e){issues.push('每日表现未读全：'+fail(e));}
+  }
+  const report=result.report;
+  const point={id:shop.shopId+':'+campaignId,date:to,spend:minor(report.expense),gmv:minor(report.broad_gmv),roas:typeof report.broad_roi==='number'&&Number.isFinite(report.broad_roi)?report.broad_roi:null,previousRoas:null as number|null};
+  if(point.spend===null||point.gmv===null||(point.spend>0&&point.roas===null))issues.push('期间表现的部分金额或回报未返回');
+  if(isCurrent)this.snapshot(point);
+  return {...base,...point,campaignId,name,available:true,complete:issues.length===0,issues,items,itemsComplete,daily,hours:hourly.hours,hoursIssue,
+   periodHistorical:!isCurrent,hourSpend:isCurrent?hourly.hourSpend:null,previousHourSpend:isCurrent?hourly.previousHourSpend:null};
  });}
  invalidateAds(shop:any){delete this.state.entries[this.key(shop,'ads',localDate(Date.now(),shop.region),localDate(Date.now(),shop.region))];this.persist();}
  status(){return this.state.lastJob||null;}
  jobs(){return (this.state.jobs||(this.state.lastJob?[this.state.lastJob]:[])).slice(-100).reverse();}
  @Interval(60000)
- async tick(){if(this.jobRunning||process.env.NODE_ENV==='test')return;this.jobRunning=true;const issues:Issue[]=[];try{const shops=await this.shops.list();const commerce=shops.filter(s=>s.appId===process.env.COCKPIT_ORDER_APP_ID),ads=shops.filter(s=>s.appId===process.env.COCKPIT_ADS_APP_ID);for(const shop of ads)try{const erp=commerce.find(x=>x.shopId===shop.shopId);const r=await this.ads({...shop,commerceId:erp?.id});issues.push(...r.issues);}catch(e){issues.push({shop:shop.shopName||shop.shopId,message:fail(e)});}if(Date.now()-this.lastOrderTick>=600000){for(const shop of commerce)try{const today=localDate(Date.now(),shop.region||'PH'),r=await this.salesView(shop,today.slice(0,8)+'01',today);issues.push(...r.issues);}catch(e){issues.push({shop:shop.shopName||shop.shopId,message:fail(e)});}this.lastOrderTick=Date.now();}this.state.lastJob={at:new Date().toISOString(),issues};this.state.jobs=[...(this.state.jobs||[]),this.state.lastJob].slice(-200);this.persist();}finally{this.jobRunning=false;}}
+ async tick(){if(this.jobRunning||process.env.NODE_ENV==='test')return;this.jobRunning=true;const issues:Issue[]=[];try{const shops=await this.shops.list();const commerce=shops.filter(s=>s.appId===process.env.COCKPIT_ORDER_APP_ID),ads=shops.filter(s=>s.appId===process.env.COCKPIT_ADS_APP_ID);for(const shop of ads){
+  const erp=commerce.find(x=>x.shopId===shop.shopId),connected={...shop,commerceId:erp?.id},day=localDate(Date.now(),shop.region||'PH');
+  try{const r=await this.ads(connected);issues.push(...r.issues);}catch(e){issues.push({shop:shop.shopName||shop.shopId,message:fail(e)});}
+  try{const r=await this.shopPerformance(connected,day,day);for(const message of r.issues)issues.push({shop:shop.shopName||shop.shopId,message:'全店 GMV Max：'+message});}catch(e){issues.push({shop:shop.shopName||shop.shopId,message:'全店 GMV Max：'+fail(e)});}
+ }if(Date.now()-this.lastOrderTick>=600000){for(const shop of commerce)try{const today=localDate(Date.now(),shop.region||'PH'),r=await this.salesView(shop,today.slice(0,8)+'01',today);issues.push(...r.issues);}catch(e){issues.push({shop:shop.shopName||shop.shopId,message:fail(e)});}this.lastOrderTick=Date.now();}this.state.lastJob={at:new Date().toISOString(),issues};this.state.jobs=[...(this.state.jobs||[]),this.state.lastJob].slice(-200);this.persist();}finally{this.jobRunning=false;}}
 }

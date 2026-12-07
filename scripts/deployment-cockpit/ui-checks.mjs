@@ -13,8 +13,8 @@ export async function assertTableActionsClickable(page){
  if(result.length)throw Error('表格操作按钮无法点击：'+JSON.stringify(result));return {tableActions:'pass'};
 }
 export async function assertCockpitNavigation(page){
- const data=await page.evaluate(()=>({links:[...document.querySelectorAll('aside a[href^="/cockpit"]')].map(a=>a.getAttribute('href')),overflow:document.documentElement.scrollWidth>innerWidth,hiddenMenus:[...document.querySelectorAll('aside a')].filter(a=>['营销费用','用户管理','飞书通知'].includes(a.textContent.trim())).map(a=>a.textContent)}));
- if(data.links.length!==7||data.overflow||data.hiddenMenus.length)throw Error('驾驶舱导航或布局异常：'+JSON.stringify(data));return data;
+ const data=await page.evaluate(()=>({links:[...document.querySelectorAll('aside a[href^="/cockpit"]')].map(a=>a.getAttribute('href')),overflow:document.documentElement.scrollWidth>innerWidth,hiddenMenus:[...document.querySelectorAll('aside a')].filter(a=>['营销费用','飞书通知'].includes(a.textContent.trim())).map(a=>a.textContent)}));
+ if(data.links.length!==8||!data.links.includes('/cockpit/users')||data.overflow||data.hiddenMenus.length)throw Error('驾驶舱导航或布局异常：'+JSON.stringify(data));return data;
 }
 
 // Exercise after selecting a shop: every report drilldown must retain the scope.
