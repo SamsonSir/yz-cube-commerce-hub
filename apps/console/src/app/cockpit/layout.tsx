@@ -35,15 +35,16 @@ export default function CockpitLayout({children}: {children: ReactNode}) {
             current = {local:false, email:me.email, role:'admin', shops:[], sales:true, commission:true};
           } else {
             const scope = me.cockpit;
-            if (!scope?.enabled || !['operator','finance'].includes(scope.role)) throw Error('当前账号没有经营驾驶舱访问权限。');
+            if (!scope?.enabled || !['operator','finance'].includes(scope.role)) throw Object.assign(Error('当前账号没有经营驾驶舱访问权限。'),{status:403});
             current = {local:false, email:me.email, role:scope.role, shops:scope.shops, sales:scope.sales, commission:scope.commission};
           }
         }
         if (active) { setIdentity(current); setError(''); }
       } catch (e) {
         if (!active) return;
-        setIdentity(null);
-        if ((e as {status?:number}).status === 401) location.replace('/login');
+        const status=(e as {status?:number}).status;
+        if(status===401||status===403)setIdentity(null);
+        if (status === 401) location.replace('/login');
         else setError(errorMessage(e));
       } finally { pending = false; }
     }
