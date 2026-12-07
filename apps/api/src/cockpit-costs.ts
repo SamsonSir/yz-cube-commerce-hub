@@ -1,7 +1,8 @@
 import {existsSync,readFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 type Balance={complete:boolean;opening:number;closing:number;granted:number;expired:number;revoked:number;other:number};
-export type CostEvidence={shopId:string;currency:string;from:string;to:string;bonusUsed?:number|null;giftBasis?:string|null;freeBalance?:Balance;cashSpend?:number|null;meta?:number;source?:string;collectedAt?:string;sourceComplete?:boolean;bonusGranted?:number;giftCollectedAt?:string;giftTransactions?:number;giftIssue?:string|null};
+import type {WalletProof} from './cockpit-gift-proof';
+export type CostEvidence={walletProof?:WalletProof|null;shopId:string;currency:string;from:string;to:string;bonusUsed?:number|null;giftBasis?:string|null;freeBalance?:Balance;cashSpend?:number|null;meta?:number;source?:string;collectedAt?:string;sourceComplete?:boolean;bonusGranted?:number;giftCollectedAt?:string;giftTransactions?:number;giftIssue?:string|null};
 const amount=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 export function bonusUsage(balance?:Balance):number|null{
  if(!balance?.complete||![balance.opening,balance.closing,balance.granted,balance.expired,balance.revoked].every(amount)||!Number.isSafeInteger(balance.other))return null;

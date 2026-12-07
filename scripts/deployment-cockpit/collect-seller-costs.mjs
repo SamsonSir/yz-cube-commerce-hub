@@ -13,6 +13,17 @@ export async function collectMeta({port,shopId,from,to,withWallet=false}){
   const report=await browser.read('/api/selleradmin/v1/report/account/list?'+query);
   if(report.code!==0||!report.data||!Array.isArray(report.data.adv_list))throw Error('Meta报表未成功返回，不同步费用');
   let wallet,walletError,catalog,catalogError;
+  // A current balance only describes the observation day in the shop's time zone.
+  const currentDay=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
+  const balance=async()=>{
+   if(!withWallet||to!==currentDay())return;
+   try{
+    const r=await browser.read('/api/pas/v1/wallet/get/');
+    const c=r?.data?.ads_credit;
+    if(r?.code===0&&c)return {at:Date.now(),free:c.free,paid:c.top_up,total:c.total,frozen:c.frozen,overdue:c.overdue};
+   }catch{/* The other fee sources remain independently usable. */}
+  };
+  const before=await balance();
   if(withWallet){try{
    const rows=[];let total;
    for(let offset=0;offset<10000;offset+=100){const response=await browser.read('/api/pas/v1/transaction_history/get/',{start_time:start,end_time:end,transaction_type_list:[],limit:100,offset,new_transaction_log_flag:true});
@@ -33,7 +44,9 @@ export async function collectMeta({port,shopId,from,to,withWallet=false}){
    }
    if(entries.length!==total)throw Error('赠金额度批次不完整');catalog={total,entries};
   }catch(error){catalogError=error.message;}}
-  return {wallet,walletError,catalog,catalogError,shopId,currency:'PHP',from,to,collectedAt:new Date().toISOString(),identity:{code:0,data:{shop_id:identity.data.shop_id,shop_region:identity.data.shop_region,name:identity.data.name}},report};
+  const after=before?await balance():undefined;
+  const snapshots=before&&after?{shopId,currency:'PHP',before,after}:undefined;
+  return {snapshots,wallet,walletError,catalog,catalogError,shopId,currency:'PHP',from,to,collectedAt:new Date().toISOString(),identity:{code:0,data:{shop_id:identity.data.shop_id,shop_region:identity.data.shop_region,name:identity.data.name}},report};
  }finally{browser.close();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

@@ -2,6 +2,9 @@ import {BadRequestException} from '@nestjs/common';
 type Row={transaction_id:string;date:number;transaction_group:string;transaction_type:string;amount:number;paid_credit:number;free_credit:number;topup?:{expiry_date:number;ads_credit_effective_type:string}|null};
 export type PasLedger={total:number;rows:Row[]};
 export type GiftBaseline={shopId:string;currency:string;date:string;free:number;paidPriorityCap:number;basis:string};
+type WalletPoint={at:number;free:number;paid:number;total:number;frozen:number;overdue:number};
+export type WalletSnapshots={shopId:string;currency:string;before:WalletPoint;after:WalletPoint};
+export type WalletProof={snapshots:WalletSnapshots;grantsKey:string};
 type Credit={amount:number;received_time:number;valid_start_time:number;valid_end_time:number;ads_credit_effective_type:string;consumption_type:string};
 type Hour={date:string;hour:number;expense:number};
 const day=(ts:number)=>new Date((ts+28800)*1000).toISOString().slice(0,10);
@@ -36,7 +39,7 @@ export function zeroBaselineFromWallet(shopId:string,currency:string,from:string
  return {shopId,currency,date:from,free:0,paidPriorityCap:0,basis:'稳定钱包总余额＋完整充值/扣款流水反推期初总余额精确为0'};
 }
 /** Conservatively prove full use before expiry; never estimate the hour or daily allocation of usage. */
-export function proveGiftUsage(input:{shopId:string;currency:string;from:string;to:string;baseline:GiftBaseline;ledger:PasLedger;catalog:{total:number;entries:Credit[]};hours?:Record<string,Hour[]>;periodClosed:boolean}){
+export function proveGiftUsage(input:{shopId:string;currency:string;from:string;to:string;baseline:GiftBaseline;ledger:PasLedger;catalog:{total:number;entries:Credit[]};hours?:Record<string,Hour[]>;periodClosed:boolean;snapshots?:WalletSnapshots;previousWalletProof?:WalletProof}){
  const {shopId,currency,from,to,baseline,ledger,catalog}=input;
  if(baseline.shopId!==shopId||baseline.currency!==currency||baseline.date!==from||baseline.free!==0||!safe(baseline.paidPriorityCap))error('赠金期初证据与店铺、币种、日期不一致');
  validateGiftLedger(ledger,from,to);
@@ -52,6 +55,29 @@ export function proveGiftUsage(input:{shopId:string;currency:string;from:string;
   const d=day(received),g=groups.get(d);if(g&&g.scope!==c.ads_credit_effective_type)error('同日不同范围赠金需另行逐笔核对');
   groups.set(d,{amount:(g?.amount||0)+r.free_credit,scope:c.ads_credit_effective_type,latest:Math.max(g?.latest||0,received),expiry:Math.min(g?.expiry||Infinity,c.valid_end_time)});total+=r.free_credit;
   if(!safe(total))error('赠金金额超出范围');
+ }
+ // Two matching live balances bracket the complete period ledger and grant catalog.
+ // Retain an exhausted batch as historical evidence only while its exact grant list still matches.
+ const grantsKey=JSON.stringify(relevant.map(c=>[c.received_time,c.amount,c.valid_end_time,c.ads_credit_effective_type]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+ const past=input.previousWalletProof;
+ const prior=past?.grantsKey===grantsKey&&past.snapshots.after.free===0?past.snapshots:undefined;
+ const snapshots=input.snapshots??prior;
+ if(total>0&&snapshots?.shopId===shopId&&snapshots.currency===currency){
+  const {before,after}=snapshots;
+  const coherent=(p:WalletPoint)=>p&&[p.at,p.free,p.paid,p.total].every(safe)&&p.free+p.paid===p.total&&p.frozen===0&&p.overdue===0&&day(p.at/1000)===to;
+  if(coherent(before)&&coherent(after)&&after.at>=before.at&&after.at-before.at<=300000&&after.at<=Date.now()&&
+   before.free===after.free&&before.total===after.total&&after.free<=total&&
+   (!input.periodClosed||after.free===0)&&
+   relevant.every(c=>c.received_time*1000<=before.at&&c.valid_end_time*1000>after.at)&&
+   new Set(grants.map(r=>r.transaction_id.split('_').at(-1))).size===grants.length&&
+   ledger.rows.every(r=>r.transaction_group==='deduction'?['gms_product_deduction','manual_product_deduction_roi_two_bidding'].includes(r.transaction_type):
+    (r.free_credit===0||['auto_rebate_free_credit','free_ads_credit'].includes(r.transaction_type)))){
+   const used=total-after.free;
+   const deductions=ledger.rows.filter(r=>r.transaction_group==='deduction');
+   if(deductions.reduce((n,r)=>n+r.free_credit,0)<=used&&used<=deductions.reduce((n,r)=>n+r.amount,0)){
+    return {bonusUsed:Math.round(used/1000),basis:'零赠金期初＋完整到账流水及未过期批次－同期核实的钱包赠金余额',proofs:[],walletProof:{snapshots,grantsKey}};
+   }
+  }
  }
  if(ledger.rows.some(r=>r.transaction_group==='topup'&&r.paid_credit>0&&r.topup?.expiry_date!==0))error('有带到期日的付费额度，不能假设赠金优先');
  if(ledger.rows.filter(r=>r.transaction_group==='deduction').reduce((n,r)=>n+r.free_credit,0)>total)error('赠金扣款与期初及到账矛盾');

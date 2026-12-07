@@ -9,9 +9,22 @@ export async function collectSellerCosts(read:SellerReader,shopId:string,from:st
  const report=await read('/api/selleradmin/v1/report/account/list?'+new URLSearchParams({channel_type:'102',start_time:String(start),end_time:String(end),data_group_by_type:'2'}));
  if(report?.code!==0||!Array.isArray(report.data?.adv_list))throw Error('Meta费用报表未成功返回，保留已有数据');
  let wallet:any,catalog:any,walletError:string|undefined,catalogError:string|undefined;
+  // A current balance only describes the observation day in the shop's time zone.
+  const currentDay=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
+  const balance=async()=>{
+   if(to!==currentDay())return;
+   try{
+    const r=await read('/api/pas/v1/wallet/get/');
+    const c=r?.data?.ads_credit;
+    if(r?.code===0&&c)return {at:Date.now(),free:c.free,paid:c.top_up,total:c.total,frozen:c.frozen,overdue:c.overdue};
+   }catch{/* The other fee sources remain independently usable. */}
+  };
+  const before=await balance();
  try{wallet=await allPages(read,'/api/pas/v1/transaction_history/get/','translog_list',{start_time:start,end_time:end,transaction_type_list:[],new_transaction_log_flag:true});}catch(e){walletError=e instanceof Error?e.message:'广告流水读取失败';}
  try{const raw=await allPages(read,'/api/pas/v1/wallet/list_free_ads_credit/','entry_list',{});catalog={total:raw.total,entries:raw.rows};}catch(e){catalogError=e instanceof Error?e.message:'额度批次读取失败';}
- return {shopId,currency:'PHP',from,to,collectedAt:new Date().toISOString(),identity,report,wallet,catalog,walletError,catalogError};
+ const after=before?await balance():undefined;
+  const snapshots=before&&after?{shopId,currency:'PHP',before,after}:undefined;
+  return {snapshots,shopId,currency:'PHP',from,to,collectedAt:new Date().toISOString(),identity,report,wallet,catalog,walletError,catalogError};
 }
 async function allPages(read:SellerReader,path:string,key:string,query:Record<string,unknown>){
  let total:number|undefined;const rows:any[]=[];

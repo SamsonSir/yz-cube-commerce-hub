@@ -1,4 +1,4 @@
-import {proveGiftUsage,type GiftBaseline} from './cockpit-gift-proof';
+import {proveGiftUsage,type GiftBaseline,type WalletSnapshots} from './cockpit-gift-proof';
 import {BadRequestException} from '@nestjs/common';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
@@ -53,7 +53,7 @@ export function saveCostObservations(rows:CostEvidence[]){
 }
 
 /** PAS credits use 100,000 units per peso, verified against the same UI and CSV export. */
-export function pasObservations(shopId:string,currency:string,from:string,to:string,ledger:any,collectedAt:string,catalog?:any):CostEvidence{
+export function pasObservations(shopId:string,currency:string,from:string,to:string,ledger:any,collectedAt:string,catalog?:any,snapshots?:WalletSnapshots):CostEvidence{
  const days=daysInRange(from,to);if(currency!=='PHP'||!ledger||!Number.isInteger(ledger.total)||ledger.total<0||!Array.isArray(ledger.rows)||ledger.rows.length!==ledger.total)return reject('广告钱包流水分页不完整');
  const seen=new Set<string>();let granted=0,used=0,paid=0,deductions=0,splitComplete=true;
  const groups=new Set(['topup','deduction']);
@@ -80,8 +80,9 @@ export function pasObservations(shopId:string,currency:string,from:string,to:str
    const baseline=context.baselines.find(b=>b.shopId===shopId&&b.currency===currency&&b.date===from);
    if(!baseline)return unknown;
    const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
-   const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,hours:context.hours?.[shopId],periodClosed:to<today});
-   return {...base,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis};
+   const previousWalletProof=costEvidence(shopId,currency,from,to)?.walletProof??undefined;
+   const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today});
+   return {...base,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
   }catch(e){return {...unknown,giftIssue:e instanceof Error?e.message:'赠金组合核对未通过'};}
  }
  return {...base,bonusUsed:Math.round(used/1000),cashSpend:Math.round(paid/1000),giftIssue:null,giftBasis:'广告扣款流水直接拆分'};

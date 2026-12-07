@@ -38,3 +38,20 @@ test('priority balances, incomplete batch catalog and expiring paid credits cann
  assert.throws(()=>proveGiftUsage({...input,ledger:{total:3,rows:[...input.ledger.rows,paid]}}),/付费额度/);
  const carried=carryZeroBaseline(base,{total:1,rows:[paid]},'2026-11-05');assert.equal(carried.paidPriorityCap,10000000);
 });
+
+test('same-day free balance verifies partial or full use only for the matching unexpired grant ledger',()=>{
+ const d='2026-11-30',r=grant(d),from=base.date,at=(ts(d)+8*3600)*1000;
+ const point={at,free:2000000,paid:10000000,total:12000000,frozen:0,overdue:0};
+ const snapshots={shopId:'S',currency:'PHP',before:point,after:{...point,at:at+100}};
+ const input={shopId:'S',currency:'PHP',from,to:d,baseline:base,ledger:{total:2,rows:[r,spend(d)]},catalog:catalog(r),periodClosed:false,snapshots};
+ assert.equal(proveGiftUsage(input).bonusUsed,8000);
+ for(const alt of [{...snapshots,shopId:'T'},{...snapshots,after:{...point,free:0}},{...snapshots,after:{...point,at:at+86400000}},{...snapshots,after:{...point,frozen:3}}])
+  assert.throws(()=>proveGiftUsage({...input,snapshots:alt}),/足够/);
+ const expired={...r,topup:{...r.topup,expiry_date:at/1000-1}};
+ assert.throws(()=>proveGiftUsage({...input,catalog:catalog(expired),ledger:{total:2,rows:[expired,spend(d)]}}),/足够/);
+ const zero={...point,free:0,total:point.paid};
+ const proof=proveGiftUsage({...input,snapshots:{...snapshots,before:zero,after:zero}});
+ assert.equal(proof.bonusUsed,10000);
+ assert.equal(proveGiftUsage({...input,periodClosed:true,snapshots:undefined,previousWalletProof:proof.walletProof}).bonusUsed,10000);
+ assert.throws(()=>proveGiftUsage({...input,periodClosed:true,snapshots:undefined,previousWalletProof:proveGiftUsage(input).walletProof}),/足够/);
+});

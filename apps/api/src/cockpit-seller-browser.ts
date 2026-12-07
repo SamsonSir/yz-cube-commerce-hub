@@ -24,7 +24,7 @@ export class ServerSellerBrowser{
  private call(method:string,params:Record<string,unknown>={}):Promise<any>{return new Promise((ok,bad)=>{if(this.socket?.readyState!==WebSocket.OPEN)return bad(Error('费用浏览器未连接'));const id=++this.serial,timer=setTimeout(()=>{this.pending.delete(id);bad(Error('费用浏览器读取超时'));},30000);this.pending.set(id,{resolve:ok,reject:bad,timer});this.socket.send(JSON.stringify({id,method,params}));});}
  private async evaluate(expression:string){const r=await this.call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error('卖家页面读取未成功，请检查登录状态');return r.result?.value;}
  async read(path:string,body?:Record<string,unknown>){
-  if(!/^\/api\/(selleraccount\/shop_info\/|selleradmin\/v1\/report\/account\/list(?:\?|$)|pas\/v1\/(transaction_history\/get\/|wallet\/list_free_ads_credit\/))/.test(path)||path.includes('://'))throw Error('只允许已核对的费用只读接口');
+  if(!/^\/api\/(selleraccount\/shop_info\/|selleradmin\/v1\/report\/account\/list(?:\?|$)|pas\/v1\/(transaction_history\/get\/|wallet\/(?:list_free_ads_credit|get)\/))/.test(path)||path.includes('://'))throw Error('只允许已核对的费用只读接口');
   await this.open();const r=await this.evaluate(`(async()=>{if(location.origin!=='https://seller.shopee.ph')return {loginRequired:true};const r=await fetch(${JSON.stringify(path)},${JSON.stringify(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:undefined}:{})});let data;try{data=await r.json()}catch{}return {status:r.status,data};})()`);
   if(r?.loginRequired||r?.status!==200||!r.data)throw Error('费用后台登录已失效，请在店铺管理恢复连接');return r.data;
  }
