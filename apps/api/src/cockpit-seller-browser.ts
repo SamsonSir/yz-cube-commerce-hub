@@ -4,21 +4,25 @@ import {resolve} from 'node:path';
 export type SellerInput={action:'click'|'text'|'key'|'scroll'|'reload';x?:number;y?:number;text?:string;key?:string;delta?:number};
 export class ServerSellerBrowser{
  private process?:ChildProcess;private socket?:WebSocket;private serial=0;private pending=new Map<number,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();private opening?:Promise<void>;
- constructor(private directory:string,private binary:string){}
+ constructor(private directory:string,private binary:string,private attachedPort?:number){}
  async open(){if(this.socket?.readyState===WebSocket.OPEN)return;if(this.opening)return this.opening;this.opening=this.start().finally(()=>{this.opening=undefined;});return this.opening;}
  private async start(){
+  if(this.attachedPort===undefined){
   mkdirSync(this.directory,{recursive:true,mode:0o700});
   if(!existsSync(this.binary))throw Error('服务器费用采集运行环境尚未安装');
   if(!this.process||this.process.exitCode!==null){this.process=spawn(this.binary,['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+this.directory,'--window-size=1280,900','https://seller.shopee.ph/'],{stdio:'ignore'});this.process.on('error',()=>{});}
+  }
   let target:any;
   for(let i=0;i<60;i++){
-   try{const port=Number(readFileSync(resolve(this.directory,'DevToolsActivePort'),'utf8').split('\n')[0]);if(Number.isInteger(port)&&port>1024&&port<65536){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1000)});const list:any=await r.json();target=list.find((p:any)=>p.type==='page');if(target){const u=new URL(target.webSocketDebuggerUrl);if(u.hostname!=='127.0.0.1'||Number(u.port)!==port)throw Error('不允许远程调试地址');break;}}}catch{}
-   if(this.process.exitCode!==null)throw Error('服务器费用浏览器启动失败');await new Promise(r=>setTimeout(r,200));
+   try{const port=this.attachedPort??Number(readFileSync(resolve(this.directory,'DevToolsActivePort'),'utf8').split('\n')[0]);if(Number.isInteger(port)&&port>1024&&port<65536){const r=await fetch(`http://127.0.0.1:${port}/json/list`,{signal:AbortSignal.timeout(1000),redirect:'error'});const list:any=await r.json();target=list.find((p:any)=>p.type==='page'&&(this.attachedPort===undefined||String(p.url).startsWith('https://seller.shopee.ph/')));if(target){const u=new URL(target.webSocketDebuggerUrl);if(u.protocol!=='ws:'||u.hostname!=='127.0.0.1'||Number(u.port)!==port||u.username||u.password){target=undefined;throw Error('不允许远程调试地址');}break;}}}catch{}
+   if(this.process&&this.process.exitCode!==null)throw Error('服务器费用浏览器启动失败');await new Promise(r=>setTimeout(r,200));
+   if(this.attachedPort!==undefined&&!target)await new Promise(r=>setTimeout(r,200));
   }
   if(!target)throw Error('服务器费用浏览器连接超时');
   const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise<void>((ok,bad)=>{ws.onopen=()=>ok();ws.onerror=()=>bad(Error('费用浏览器连接失败'));});this.socket=ws;
   ws.onmessage=e=>{const m=JSON.parse(String(e.data));const p=this.pending.get(m.id);if(p){clearTimeout(p.timer);this.pending.delete(m.id);m.error?p.reject(Error('费用浏览器操作失败')):p.resolve(m.result);}};
   ws.onclose=()=>{for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('费用浏览器连接中断'));}this.pending.clear();};
+  if(this.attachedPort!==undefined)return;
   await this.call('Page.enable');await this.call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  private call(method:string,params:Record<string,unknown>={}):Promise<any>{return new Promise((ok,bad)=>{if(this.socket?.readyState!==WebSocket.OPEN)return bad(Error('费用浏览器未连接'));const id=++this.serial,timer=setTimeout(()=>{this.pending.delete(id);bad(Error('费用浏览器读取超时'));},30000);this.pending.set(id,{resolve:ok,reject:bad,timer});this.socket.send(JSON.stringify({id,method,params}));});}

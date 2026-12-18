@@ -31,3 +31,19 @@ test('platform budget zero is a supported unlimited value, not rejected as missi
  setup();let budget=10;const c=new CockpitAdEdits({read:async()=>({campaign_list:[{campaign_id:1,common_info:{ad_type:'manual',campaign_budget:budget}}]}),write:async(_id:string,_actor:string,_path:string,b:any)=>{budget=b.budget;return {};}} as any);
  assert.equal((await c.apply('conn','1','user',{...request(),value:0})).status,'CONFIRMED');assert.equal(budget,0);
 });
+test('auto bidding target changes are sent to the manual campaign endpoint and confirmed by target read-back',async()=>{
+ setup();
+ let target=3;
+ const upstream={
+  read:async()=>({campaign_list:[{campaign_id:1,common_info:{ad_type:'manual',bidding_method:'auto',campaign_budget:10},auto_bidding_info:{roas_target:target}}]}),
+  write:async(_id:string,_actor:string,path:string,body:any)=>{
+   assert.equal(path,'/api/v2/ads/edit_manual_product_ads');
+   assert.equal(body.edit_action,'change_roas_target');
+   assert.equal(body.budget,undefined);
+   target=body.roas_target;
+  }
+ };
+ const edits=new CockpitAdEdits(upstream as any);
+ assert.equal((await edits.apply('conn','1','user',{...request(),field:'targetRoas',expected:3,value:3.5})).status,'CONFIRMED');
+ assert.equal(target,3.5);
+});

@@ -85,8 +85,24 @@ model CockpitMember {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   name String
   shops String[] @default([])
+  shopGroups String[] @default([])
+  hiddenMenus String[] @default([])
   sales Boolean @default(false)
   commission Boolean @default(false)
   enabled Boolean @default(true)
+  revision Int @default(1)
+}
+
+model CockpitShopGroup {
+  id String @id @default(cuid())
+  name String @unique
+  shops String[] @default([])
+  revision Int @default(1)
+}
+
+model CockpitShopProfile {
+  shopId String @id
+  ownerId String?
+  alias String @default("")
   revision Int @default(1)
 }

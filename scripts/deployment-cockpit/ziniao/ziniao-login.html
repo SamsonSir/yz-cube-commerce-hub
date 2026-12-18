@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>连接公司紫鸟 · 经营驾驶舱</title>
+<style>body{margin:0;background:#f7f5f1;color:#242020;font:16px/1.6 system-ui,sans-serif}main{max-width:480px;margin:8vh auto;background:white;border:1px solid #dedbd6;border-radius:10px;padding:30px}h1{font-size:26px;margin:20px 0 8px}label{display:block;margin:16px 0 4px}input,button{font:inherit;border:1px solid #ccc;border-radius:6px;padding:9px;width:100%;box-sizing:border-box}button{background:#72232b;color:white;border:0;margin-top:20px;cursor:pointer}button:disabled{opacity:.6}a{color:#72232b}p{margin:8px 0}output{display:block;margin-top:14px;white-space:pre-wrap}</style>
+<main><a href="/cockpit/shops">返回店铺管理</a><h1>连接公司紫鸟</h1><p>使用公司紫鸟的企业名称、用户名和密码。中台通过公司服务器上的紫鸟客户端连接 Home Monitor_PH 和 FortCamHub。</p>
+<section><strong id="auto">正在核对恢复设置…</strong><div id="stores"></div><button id="pause" type="button" hidden>暂停自动恢复</button></section>
+<form id="login" action="/cockpit/shops/ziniao-login/connect" method="post" autocomplete="off">
+<label for="company">紫鸟企业名称</label><input id="company" name="company" maxlength="160" required>
+<label for="username">紫鸟用户名</label><input id="username" name="username" maxlength="160" aria-describedby="username-help" required>
+<small id="username-help">在紫鸟客户端打开「账号设置 → 紫鸟账号中心 → 企业登录」，可核对公司全称和用户名。</small>
+<label for="password">紫鸟密码</label><input id="password" name="password" type="password" maxlength="512" required>
+<label><input style="width:auto" type="checkbox" name="remember" value="yes" checked> 启用断线自动恢复</label>
+<small>登录成功后，企业登录信息仅加密保存在公司服务器。重新连接可能使 Mac 端下线。虾皮要求本人验证时仍需手动完成。</small>
+<button disabled>登录并连接两家店</button></form><output role="status" aria-live="polite"></output>
+<p><a href="https://open.ziniao.com/docSupport?docId=99" target="_blank" rel="noopener noreferrer">紫鸟官方自动化权限开通指南</a></p></main>
+<script src="/cockpit/shops/ziniao-login/ui.js?v=5" defer></script></html>

@@ -3,7 +3,9 @@ import {useEffect,useState,type FormEvent} from 'react';
 import {Button} from '@/components/ui/button';
 import {api,errorMessage} from '@/lib/api';
 export default function Login(){
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[home,setHome]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[home,setHome]=useState(''),[ready,setReady]=useState(false);
+ // Until the page is interactive the browser would submit the form itself; keep the button off so a password never lands in a URL.
+ useEffect(()=>setReady(true),[]);
  useEffect(()=>{void api<{cockpitOffline?:boolean;cockpitLive?:boolean}>('/health').then(h=>{setHome(h.cockpitLive?'/cockpit/ads':'/developer');if(h.cockpitOffline&&!h.cockpitLive)window.location.replace('/cockpit/ads');}).catch(()=>{});},[]);
  async function submit(e:FormEvent<HTMLFormElement>) {
   e.preventDefault();setBusy(true);setError('');
@@ -21,5 +23,5 @@ export default function Login(){
    }
   } catch(e) {setError(errorMessage(e));setBusy(false);}
  }
- return <main className="login"><section className="login-brand"><img src="/brand/yz_cube_logo.png" alt="颜值立方"/><p>YZ GROUP · OPERATIONS</p><h1>连接店铺，<br/>从真实数据开始。</h1><p>跨境电商运营中台</p></section><section className="login-form card"><span className="eyebrow">颜值立方 · 运营中台</span><h2>登录运营中台</h2><p className="muted">使用工作邮箱和密码登录。</p><form onSubmit={submit}><label>邮箱<input name="email" type="email" autoComplete="username" required placeholder="请输入工作邮箱"/></label><label>密码<input name="password" type="password" autoComplete="current-password" required placeholder="请输入密码" maxLength={256}/></label>{error&&<p role="alert" className="error">{error}</p>}<Button type="submit" disabled={busy}>{busy?'正在登录…':'登录'}</Button></form></section></main>;
+ return <main className="login"><section className="login-brand"><img src="/brand/yz_cube_logo.png" alt="颜值立方"/><p>YZ GROUP · OPERATIONS</p><h1>连接店铺，<br/>从真实数据开始。</h1><p>跨境电商运营中台</p></section><section className="login-form card"><span className="eyebrow">颜值立方 · 运营中台</span><h2>登录运营中台</h2><p className="muted">使用工作邮箱和密码登录。</p><form method="post" onSubmit={submit}><label>邮箱<input name="email" type="email" autoComplete="username" required placeholder="请输入工作邮箱"/></label><label>密码<input name="password" type="password" autoComplete="current-password" required placeholder="请输入密码" maxLength={256}/></label>{error&&<p role="alert" className="error">{error}</p>}<Button type="submit" disabled={busy||!ready}>{busy?'正在登录…':'登录'}</Button></form></section></main>;
 }

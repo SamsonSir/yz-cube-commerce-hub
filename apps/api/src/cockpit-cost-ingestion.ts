@@ -1,4 +1,4 @@
-import {proveGiftUsage,validateGiftLedger,type GiftBaseline,type WalletSnapshots} from './cockpit-gift-proof';
+import {proveGiftUsage,provenDailyGift,validateGiftLedger,type GiftBaseline,type WalletSnapshots} from './cockpit-gift-proof';
 import {BadRequestException} from '@nestjs/common';
 import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
@@ -97,7 +97,7 @@ export function pasObservations(shopId:string,currency:string,from:string,to:str
    if(safe&&Number.isSafeInteger(cap))nextGiftBaseline={shopId,currency,date:next,free:0,paidPriorityCap:cap,basis:'日内实测赠金余额为零，完整日结流水与额度目录核实此后无赠金增加'};
   }catch{/* Unclassified adjustments preclude carrying a zero opening. */}
  }
- const base={shopId,currency,from,to,bonusGranted:Math.round(granted/1000),giftCollectedAt:collectedAt,giftTransactions:ledger.total,giftZeroPoint:point,nextGiftBaseline,giftUsedUnits:null,walletProof:null};
+ const base={shopId,currency,from,to,dailyGiftUnits:undefined,bonusGranted:Math.round(granted/1000),giftCollectedAt:collectedAt,giftTransactions:ledger.total,giftZeroPoint:point,nextGiftBaseline,giftUsedUnits:null,walletProof:null};
  if(splitComplete&&!deductions&&catalog&&observed>=end)return {...base,giftUsedUnits:0,bonusUsed:0,cashSpend:0,giftIssue:null,giftBasis:'完整流水无广告扣款'};
  // Zero-valued split fields on a positive deduction mean unavailable, never zero usage.
  if(!splitComplete||!deductions){
@@ -122,8 +122,15 @@ export function pasObservations(shopId:string,currency:string,from:string,to:str
    }
    if(!baseline)return unknown;
    const previousWalletProof=costEvidence(shopId,currency,from,to)?.walletProof??undefined;
-   const proof=proveGiftUsage({shopId,currency,from,to,baseline,ledger,catalog,collectedAt,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today});
-   return {...base,giftUsedUnits:proof.rawUsed,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
+   const input={shopId,currency,from,to,baseline,ledger,catalog,collectedAt,snapshots,previousWalletProof,hours:context.hours?.[shopId],periodClosed:to<today};
+   const proof=proveGiftUsage(input);
+   const dailyGiftUnits=provenDailyGift(input,date=>{
+    const prefix=costEvidence(shopId,currency,from,date);
+    if(!prefix||prefix.giftIssue||prefix.giftUsedUnits==null||prefix.bonusUsed!==Math.round(prefix.giftUsedUnits/1000)||!prefix.giftCollectedAt||
+       !(Date.parse(prefix.giftCollectedAt)>=Date.parse(date+'T00:00:00+08:00')+86400000))return;
+    return prefix.giftUsedUnits;
+   });
+   return {...base,dailyGiftUnits,giftUsedUnits:proof.rawUsed,bonusUsed:proof.bonusUsed,cashSpend:null,giftIssue:null,giftBasis:proof.basis,walletProof:proof.walletProof??null};
   }catch(e){return {...unknown,giftIssue:e instanceof Error?e.message:'赠金组合核对未通过'};}
  }
  return {...base,giftUsedUnits:used,bonusUsed:Math.round(used/1000),cashSpend:Math.round(paid/1000),giftIssue:null,giftBasis:'广告扣款流水直接拆分'};

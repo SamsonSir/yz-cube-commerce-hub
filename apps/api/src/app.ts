@@ -25,7 +25,7 @@ import { Config } from './config';
 import { Database } from './database';
 import { Auth, AdminGuard, AuthController } from './auth';
 import { ShopeeClient, PlatformError, safePlatformDiagnostic } from './shopee-client';
-import { Shops, ShopsController } from './shops';
+import { Shops, ShopsController, ShopReadGuard } from './shops';
 import {DevelopmentController,DevelopmentGuard} from './development';
 @Controller()
 class HealthController { @Get('health') health(){return {ok:true,service:'yz-cube-api'};} }
@@ -39,7 +39,7 @@ class ErrorFilter implements ExceptionFilter {
     res.status(status).json({diagnostic,code:error instanceof PlatformError?error.code:`HTTP_${status}`,message,requestId:res.getHeader('X-Request-Id')});
   }
 }
-@Module({imports:[ScheduleModule.forRoot()],controllers:[LocalizationCopySuggestionsController,ListingSourceIntakeController,LocalizationShopProductsController,VideoController,SelectionController,VideoSettingsController,LocalizationReceiptsController,LocalizationReceiptsDevelopmentController,HealthController,AuthController,ShopsController,DevelopmentController,ListingController,LocalizationController,LocalizationDevelopmentController,LocalizationIntegrationController],providers:[LocalizationCopySuggestionsService,ListingSourceIntakeService,LocalizationShopProductsService,VideoService,ProductionVideoClient,{provide:'VIDEO_SHOP_CLIENT',useExisting:ProductionVideoClient},SelectionService,VideoSettingsService,Config,Database,Auth,AdminGuard,ShopeeClient,Shops,DevelopmentGuard,ListingService,ListingGuard,LocalizationService,LocalizationGuard,LocalizationPlatform,LocalizationIntegrationService,LocalizationIntegrationGuard]})
+@Module({imports:[ScheduleModule.forRoot()],controllers:[LocalizationCopySuggestionsController,ListingSourceIntakeController,LocalizationShopProductsController,VideoController,SelectionController,VideoSettingsController,LocalizationReceiptsController,LocalizationReceiptsDevelopmentController,HealthController,AuthController,ShopsController,DevelopmentController,ListingController,LocalizationController,LocalizationDevelopmentController,LocalizationIntegrationController],providers:[LocalizationCopySuggestionsService,ListingSourceIntakeService,LocalizationShopProductsService,VideoService,ProductionVideoClient,{provide:'VIDEO_SHOP_CLIENT',useExisting:ProductionVideoClient},SelectionService,VideoSettingsService,Config,Database,Auth,AdminGuard,ShopReadGuard,ShopeeClient,Shops,DevelopmentGuard,ListingService,ListingGuard,LocalizationService,LocalizationGuard,LocalizationPlatform,LocalizationIntegrationService,LocalizationIntegrationGuard]})
 export class AppModule {}
 export async function createApp(){
   const app=await NestFactory.create<NestExpressApplication>(AppModule,{logger:['error','warn'],bodyParser:false});

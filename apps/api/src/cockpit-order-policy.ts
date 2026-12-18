@@ -1,7 +1,20 @@
 import type {SalesOrder} from './cockpit';
 export const validOrder=(o:SalesOrder)=>o.status==='已完成'&&o.refund===0;
 export const completedReturn=(o:SalesOrder)=>o.returnCompleted===true||(o.rawReturns||[]).some(r=>r.return_solution===0&&r.status!=='CANCELLED'&&r.logistics_status==='LOGISTICS_DELIVERY_DONE');
-export const abnormalOrder=(o:SalesOrder)=>o.status==='已取消'||(o.cancelled||0)>0||(o.refund||0)>0||completedReturn(o);
+const shippedStatuses=new Set(['SHIPPED','TO_CONFIRM_RECEIVE','COMPLETED','已发货','待收货','已完成']);
+export function shipmentVerified(order:SalesOrder){
+ return order.shipmentConfirmed===true
+  ||shippedStatuses.has(String(order.rawOrder?.order_status||order.status))
+  ||completedReturn(order);
+}
+export function abnormalOrder(order:SalesOrder){
+ return shipmentVerified(order)&&(completedReturn(order)||(order.refund||0)>0||order.status==='已取消'||(order.cancelled||0)>0);
+}
+export function shippedExceptionSummary(orders:SalesOrder[]){
+ const shipped=orders.filter(shipmentVerified);
+ const exceptions=shipped.filter(abnormalOrder).length;
+ return {shippedCount:shipped.length,shippedExceptions:exceptions,exceptionRate:shipped.length?exceptions/shipped.length:null};
+}
 export function orderMatchesStatus(o:SalesOrder,status?:string){
  if(!status||status==='ALL')return true;
  if(['有效订单','COMPLETED'].includes(status))return validOrder(o);

@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,mkdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {sellerIncidents} from '../src/cockpit-costs';
+test('report only scoped PH incidents, clear after confirmation, distinguish stale heartbeat',()=>{
+ const root=process.env.ZN_TEST_DIR||join(__dirname,'../../../.local/test-fixtures');
+ mkdirSync(root,{recursive:true});
+ const dir=mkdtempSync(join(root,'sync-notice-'));
+ process.env.COCKPIT_COST_EVIDENCE_FILE=join(dir,'cost-evidence.json');
+ const now=Date.parse('2026-12-13T10:00:00Z');
+ const shops=[{shopId:'1',region:'PH'},{shopId:'2',region:'TH'},{shopId:'3',region:'PH'}];
+ const save=(id:string,state:string)=>writeFileSync(join(dir,'seller-sync-'+id+'.json'),JSON.stringify({state,at:new Date(now).toISOString()}));
+ save('1','offline');save('2','login');save('3','saved');
+ assert.deepEqual(sellerIncidents(shops,now).map(a=>a.shop),['1']);
+ assert.deepEqual(sellerIncidents(shops.slice(1),now),[]);
+ save('1','login');assert.equal(sellerIncidents(shops,now)[0].state,'login');
+ save('1','saved');assert.deepEqual(sellerIncidents(shops,now),[]);
+ assert.deepEqual(sellerIncidents(shops,now+1900000).map(i=>i.state),['stale','stale']);
+});

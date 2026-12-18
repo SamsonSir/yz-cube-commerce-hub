@@ -54,3 +54,27 @@ test('user-approved unpaid policy keeps the order but excludes its amount from b
  const o=mapLiveOrder({...raw,order_status:'UNPAID'},shop,{order_income:{original_cost_of_goods_sold:199,cost_of_goods_sold:0}},[],true);
  assert.equal(o.gross,0);assert.equal(o.cancelled,0);assert.equal(o.refund,0);assert.equal(o.net,0);assert.equal(o.financeIssue,null);const s=summarizeSales([o]);assert.equal(s.count,1);assert.equal(s.gross,0);assert.equal(s.net,0);
 });
+
+test('single-product ads use the real linked title and group ads keep the platform plan name',async()=>{
+ const {campaignDisplayName}=await import('../src/cockpit-metrics');
+ const plan={type:'manual',name:'平台计划名称',productIds:[42]};
+ const products=[{id:42,name:'关联商品标题'},{id:43,name:'另一商品标题'}];
+ assert.equal(campaignDisplayName(plan,products),'关联商品标题');
+ assert.equal(campaignDisplayName(plan,[{id:42,name:'商品 42'}]),plan.name);
+ assert.equal(campaignDisplayName({...plan,productIds:[42,43]},products),plan.name);
+ assert.equal(campaignDisplayName({...plan,type:'gms'},products),plan.name);
+});
+
+test('confirmed lost parcel refund excludes seller compensation and fails closed for inconsistent evidence',()=>{
+ const income={original_cost_of_goods_sold:1799,cost_of_goods_sold:0,seller_return_refund:-1799,
+  order_adjustment:[{adjustment_reason:'Compensation as Parcel was Lost',currency:'PHP',amount:1350.94}],
+  total_adjustment_amount:1350.94};
+ const returns=[{return_refund_type:'RRBOC',status:'ACCEPTED',reason:'NOT_RECEIPT'}];
+ const order=mapLiveOrder(raw,shop,{order_income:income},returns,true);
+ assert.equal(order.refund,179900);
+ assert.equal(order.net,0);
+ assert.equal(mapLiveOrder(raw,shop,{order_income:income},[],true).net,null);
+ for(const change of [{seller_return_refund:-1750},{total_adjustment_amount:1350},{cost_of_goods_sold:100}]){
+  assert.equal(mapLiveOrder(raw,shop,{order_income:{...income,...change}},returns,true).net,null);
+ }
+});

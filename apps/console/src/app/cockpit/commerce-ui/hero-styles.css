@@ -1,0 +1,133 @@
+.hero-style-panel,
+.hero-style-gallery {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.hero-style-card,
+.hero-style-generator {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: clamp(12px, 2vw, 24px);
+  min-width: 0;
+}
+
+.hero-style-card-heading,
+.hero-style-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-style-gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 660px), 1fr));
+}
+
+.hero-style-previews {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 200px);
+  gap: 12px;
+  align-items: end;
+}
+
+.hero-style-previews img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--ivory);
+}
+
+.hero-style-previews figure {
+  margin: 0;
+  font-size: 12px;
+}
+
+.hero-style-previews figcaption {
+  margin-top: 5px;
+}
+
+@media (max-width: 600px) {
+  .hero-style-previews {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-style-previews figure {
+    max-width: 200px;
+  }
+}
+
+.hero-style-generator form {
+  display: grid;
+  gap: 10px;
+}
+
+.hero-style-generator textarea {
+  max-width: 660px;
+  width: 100%;
+  padding: 10px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.hero-style-generator textarea:focus-visible {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+
+.hero-style-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px;
+}
+
+.hero-style-controls label,
+.hero-style-controls form,
+.hero-link-options,
+.hero-link-options label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-style-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hero-style-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.hero-style-swatch[aria-pressed='true'] {
+  border-color: var(--wine);
+  outline: 1px solid var(--wine);
+}
+
+.hero-style-swatch span {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.hero-style-controls legend {
+  padding: 0 6px;
+  font-weight: 600;
+}

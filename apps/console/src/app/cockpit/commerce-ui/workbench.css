@@ -1,0 +1,230 @@
+.commerce-wb {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  color: var(--ink);
+}
+.cw-tools,
+.cw-bulk,
+.cw-filters,
+.cw-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.cw-tools {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+.cw-bulk > button:last-child {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.cw-filters select,
+.cw-filters input {
+  height: 31px;
+  font-size: 12px;
+}
+.cw-filters input {
+  width: 154px;
+}
+.cw-bulk {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--wine);
+  background: #fffcf7;
+  border-radius: 7px;
+  gap: 10px;
+}
+.commerce-wb .btn,
+.cw-actions .btn {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  min-height: 29px;
+  padding: 5px 8px;
+}
+.cw-table {
+  margin: 0;
+  overflow: hidden;
+}
+.cw-table table {
+  width: 100%;
+  table-layout: fixed;
+  white-space: normal;
+}
+.cw-table td,
+.cw-table th {
+  padding: 10px 5px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.cw-table :is(td, th):first-child:has(input) {
+  text-align: center;
+  width: 40px;
+}
+.cw-table :is(td, th):last-child {
+  padding-right: 8px;
+}
+.cw-table th { text-wrap: balance; }
+.cw-table input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--wine);
+}
+
+.cw-name {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 650;
+}
+.cw-name:hover {
+  color: var(--wine);
+  text-decoration: underline;
+}
+.cw-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cw-bad,
+.cw-chip.failed {
+  background: #fbe9e7;
+  color: #9b393c;
+}
+.cw-progress {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.cw-chip {
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+  background: var(--ivory);
+  color: var(--muted);
+}
+.cw-chip.done,
+.cw-good {
+  color: #336b51;
+}
+.cw-chip.waiting,
+.cw-chip.running,
+.cw-low {
+  color: #8b601b;
+}
+.cw-progress strong,
+.cw-loss {
+  color: var(--wine);
+}
+.cw-progress strong {
+  width: 100%;
+  font-size: 11px;
+}
+.cw-moves {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.cw-moves > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto minmax(0, 2fr);
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+@media (max-width: 1200px) {
+  .cw-table { --cw-actions-width: 150px; }
+  .cw-table .cw-actions { gap: 3px; }
+  .cw-table .cw-actions .btn { padding-inline: 4px; font-size: 11px; }
+  .cw-table td,
+  .cw-table th {
+    padding: 8px 4px;
+    font-size: 11px;
+  }
+
+  .cw-actions .btn {
+    padding: 3px 5px;
+  }
+}
+.cw-table tr[data-testid] {
+  cursor: pointer;
+}
+.cw-actions .cw-remove {
+  color: #9f1239;
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 4px;
+}
+
+.cw-name .ui-product small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cw-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.cw-pills,
+.cw-inline-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cw-inline-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.cw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.cw-pill span {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cw-pill[aria-pressed='true'] {
+  background: #f6ecea;
+  border-color: #d9b6ae;
+  color: var(--wine);
+}
+.cw-pill[aria-pressed='true'] span {
+  color: var(--wine);
+}
+.cw-meta-line {
+  font-size: 12px;
+  color: var(--muted);
+}

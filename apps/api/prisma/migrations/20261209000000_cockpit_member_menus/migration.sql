@@ -1,0 +1,1 @@
+ALTER TABLE "CockpitMember" ADD COLUMN "hiddenMenus" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

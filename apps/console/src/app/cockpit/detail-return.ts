@@ -7,7 +7,7 @@ import {workspaceIdentityKey} from './workspace-filters';
 type ListState={page:number;pageSize:number;search:string;status:string;type?:string;view?:string};
 type Position={top:number;left:number;href:string;text:string;index:number;details:string[];chartLabel?:string};
 type Origin={id:string;owner:string;url:string;title:string;state:ListState;position:Position};
-const routes:Record<string,string>={'/cockpit':'经营概览','/cockpit/sales':'销售分析','/cockpit/orders':'订单与退款','/cockpit/ads':'广告监控','/cockpit/alerts':'预警中心','/cockpit/rules':'预警规则'};
+const routes:Record<string,string>={'/cockpit':'经营概览','/cockpit/sales':'店铺经营分析','/cockpit/orders':'订单与退款','/cockpit/ads':'广告监控','/cockpit/alerts':'预警中心','/cockpit/rules':'预警规则'};
 const storageKey=(owner:string)=>'cockpit-list-return:'+owner;
 function records(owner:string):Origin[]{
  try {const result=JSON.parse(sessionStorage.getItem(storageKey(owner))||'[]');return Array.isArray(result)?result:[];}catch{return [];}
@@ -87,4 +87,14 @@ export function useDetailReturn(path:string, state:ListState, ready:boolean, res
  let backHref='/cockpit/ads';
  if(origin){const url=new URL(origin.url,location.origin);url.searchParams.set('restore',origin.id);backHref=url.pathname+url.search;}
  return {params,origin,backHref,goBack};
+}
+
+export function useReportOrigin(){
+ const owner=workspaceIdentityKey(useCockpitIdentity());
+ const [origin,setOrigin]=useState<Origin>();
+ useEffect(()=>{setOrigin(read(owner,new URLSearchParams(location.search).get('origin')));},[owner]);
+ if(!origin||origin.owner!==owner)return null;
+ const url=new URL(origin.url,location.origin);
+ url.searchParams.set('restore',origin.id);
+ return {href:url.pathname+url.search,title:origin.title};
 }

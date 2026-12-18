@@ -1,0 +1,148 @@
+.opt-page,
+.opt-dialog {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: var(--ink);
+}
+.opt-heading,
+.opt-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.opt-heading {
+  color: var(--muted);
+}
+.opt-heading a,
+.opt-dialog a,
+.opt-product-context a {
+  color: var(--wine);
+}
+.opt-product-context {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.opt-table,
+.opt-compare {
+  width: 100%;
+  table-layout: fixed;
+  white-space: normal;
+}
+.opt-table th,
+.opt-table td,
+.opt-compare th,
+.opt-compare td {
+  padding: 9px 6px;
+  overflow-wrap: anywhere;
+}
+.opt-table th:first-child {
+  width: 25%;
+}
+
+.opt-table th:nth-last-child(2) {
+  width: 14%;
+}
+
+.opt-table td small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0 0;
+}
+.opt-table small:before {
+  content: none;
+}
+.opt-table .btn {
+  padding: 3px 7px;
+  min-height: 29px;
+  white-space: normal;
+}
+.opt-no-image {
+  background: var(--ivory);
+  color: var(--muted);
+  padding: 5px;
+  border-radius: 4px;
+}
+.opt-lead {
+  display: grid;
+  grid-template-columns: minmax(140px, 27%) minmax(0, 1fr);
+  gap: 20px;
+}
+.opt-current img,
+.opt-options img {
+  display: block;
+  width: 100%;
+  max-height: 250px;
+  object-fit: contain;
+}
+.opt-current p,
+.opt-options p {
+  overflow-wrap: anywhere;
+}
+.opt-current b,
+.opt-options b {
+  display: block;
+  margin: 6px 0;
+}
+.opt-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.opt-metrics div {
+  background: var(--ivory);
+  padding: 7px;
+  border-radius: 5px;
+}
+.opt-metrics small,
+.opt-metrics strong {
+  display: block;
+}
+.opt-result {
+  color: var(--wine);
+  font-weight: 600;
+}
+.opt-diagnosis {
+  border-left: 3px solid var(--wine);
+  padding: 8px 12px;
+  background: var(--ivory);
+}
+.opt-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+}
+.opt-options > div {
+  padding: 10px;
+  min-width: 0;
+}
+.opt-options mark {
+  background: #ffe597;
+}
+.opt-dialog h3 {
+  font-size: 15px;
+}
+.opt-page h2 {
+  font-size: 17px;
+}
+.opt-dialog button:not(.btn) {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+  padding: 5px 8px;
+}
+
+.app-dialog:has(.opt-dialog) {
+  width: min(880px, calc(100vw - 36px));
+}
+.opt-page h1 {
+  font-size: 22px;
+  margin: 0;
+}

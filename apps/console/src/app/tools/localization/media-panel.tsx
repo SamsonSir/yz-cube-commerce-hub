@@ -2,6 +2,7 @@
 import {useRef,useState} from 'react';
 import {ProductImage} from '@/components/product-image';
 import {Button} from '@/components/ui/button';
+import {FilePicker} from '@/components/ui/file-picker';
 import {localizationApi} from '@/lib/localization';
 import type {LocalizationMedia,MarketDraft} from '@/lib/localization';
 import styles from './localization.module.css';
@@ -51,7 +52,7 @@ export default function MediaPanel({draft,onChange,readOnly=false}:Props){
   <div className={styles.heading}><h3>规格配图与图文详情</h3></div>
   <p className={styles.notice}>此处管理详情图和规格配图；图片内文字需单独核对。</p>
   {error&&<p className="error" role="alert">{error}</p>}
-  <label className={styles.line}><span>上传补充图</span><input className={styles.file} style={{minWidth:0,maxWidth:'100%',width:'100%'}} type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading||media.assets.length>=30} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void uploadImage(file);}}/></label>
+  <label className={styles.line}><span>上传补充图</span><FilePicker label="选择图片" aria-label="上传补充图" accept="image/png,image/jpeg,image/webp" disabled={uploading||media.assets.length>=30} onFiles={files=>{if(files[0])void uploadImage(files[0]);}}/></label>
   <p className={styles.subtle}>支持 PNG、JPEG、WebP，单张不超过 8 MB。</p>
   {uploading&&<p className={styles.subtle} role="status">正在上传补充图片…</p>}
   {uploadNotice&&<p className={styles.subtle} role="status">{uploadNotice}</p>}

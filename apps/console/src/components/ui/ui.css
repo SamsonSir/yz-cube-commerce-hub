@@ -1,0 +1,96 @@
+/* Shared controls for operator pages. Colours come from the project tokens in globals.css. */
+.ui-segmented{display:inline-flex;flex:none;align-items:center;gap:2px;padding:3px;background:#f3f0ea;border:1px solid var(--line);border-radius:8px;width:fit-content;max-width:100%;min-height:max-content;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.ui-segmented button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#5f5852;font-size:12px;white-space:nowrap}
+.ui-segmented button:hover:not([aria-pressed=true]){color:var(--ink);background:#ebe6de}
+.ui-segmented button[aria-pressed=true]{background:#fff;color:var(--wine);font-weight:600;box-shadow:0 1px 2px #1213161f}
+.ui-count{min-width:18px;padding:0 5px;border-radius:9px;background:#e7e1d8;color:#6b625b;font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;font-weight:500}
+.ui-segmented [aria-pressed=true] .ui-count{background:#f4e4e4;color:var(--wine)}
+
+.badge.danger{background:#fbeaea;color:#9b2c2c}
+.badge.wine{background:#f4e4e4;color:var(--wine)}
+.badge.info{background:#eaf0f7;color:#36557a}
+.badge+.badge{margin-left:4px}
+
+.ui-steps{display:flex;align-items:center;flex-wrap:wrap;gap:6px 0;margin:0;padding:0;list-style:none}
+.ui-steps li{display:flex;align-items:center;gap:8px;color:#8b837b;font-size:12px;white-space:nowrap}
+.ui-steps li+li:before{content:'';width:28px;height:1px;background:#d9cfc5;margin:0 10px}
+.ui-steps li>span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid #d9cfc5;background:#fff;font-size:11px;font-weight:600;color:#8b837b}
+.ui-steps li[aria-current=step]{color:var(--ink);font-weight:600}
+.ui-steps li[aria-current=step]>span{background:var(--wine);border-color:var(--wine);color:#fff}
+.ui-steps li[data-done]>span{background:#f4e4e4;border-color:#e6c9ca;color:var(--wine)}
+
+.ui-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ui-choice{position:relative;display:grid!important;gap:4px;align-content:start;padding:14px 14px 14px 40px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)!important;font-size:13px!important;white-space:normal!important;cursor:pointer}
+.ui-choice input[type=radio]{position:absolute;left:14px;top:15px;width:16px;height:16px;margin:0;accent-color:var(--wine)}
+.ui-choice strong{font-size:13px}
+.ui-choice small{color:#7b7067;font-size:12px;line-height:1.5}
+.ui-choice:has(input:checked){border-color:var(--wine);background:#fbf6f5;box-shadow:0 0 0 1px var(--wine) inset}
+.ui-choice:has(input:disabled){cursor:not-allowed;opacity:.6}
+
+.ui-switch{display:inline-flex!important;align-items:center;gap:8px;color:var(--ink)!important;font-size:12px!important;cursor:pointer}
+.ui-switch input[role=switch]{appearance:none;position:relative;width:32px;height:18px;margin:0;padding:0;border:0;border-radius:9px;background:#d6d0c7;cursor:pointer;transition:background .15s;flex:none}
+.ui-switch input:before{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #12131633;transition:transform .15s}
+.ui-switch input:checked{background:var(--wine)}
+.ui-switch input:checked:before{transform:translateX(14px)}
+.ui-switch input:disabled{cursor:not-allowed;opacity:.5}
+
+.ui-product{display:flex;align-items:center;gap:12px;min-width:0}
+.ui-product-photo>img,.ui-product-photo>.ui-product-empty{flex:none;width:var(--size,44px);height:var(--size,44px);object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff}
+.ui-product-photo>.ui-product-empty{display:grid;place-items:center;color:#a8a29e;font-size:10px;background:#f7f4ef}
+.ui-product>div{display:grid;gap:3px;min-width:0}
+.ui-product-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.ui-product small{display:block;margin:0;color:#8b837b;font-size:11px;line-height:1.4}
+.ui-product small:before{content:none}
+
+.ui-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border:1px solid #f0dcc0;border-radius:8px;background:#fff8ec;color:#6f4e1d;font-size:12.5px}
+.ui-notice .btn{margin-left:auto}
+.ui-notice.ok{border-color:#dbe6d9;background:#f4f8f2;color:#45623c}
+.ui-segmented button:disabled{opacity:.57;cursor:default}
+
+.ui-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(var(--drawer-width, 820px), 94vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  background: var(--surface, #fff);
+  color: inherit;
+  border: 0;
+  overflow: hidden;
+}
+.ui-drawer[data-size="sm"] { --drawer-width: 560px; }
+/* Set md too: a drawer opened inside a wide one would otherwise inherit the wide width. */
+.ui-drawer[data-size="md"] { --drawer-width: 820px; }
+.ui-drawer[data-size="lg"] { --drawer-width: 1120px; }
+.ui-drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.ui-drawer[open]:has(.ui-drawer-footer) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.ui-drawer::backdrop { background: rgb(0 0 0 / .38); }
+.ui-drawer-header, .ui-drawer-footer {
+  padding: 16px 24px;
+  border-block-end: 1px solid var(--border, #ddd);
+}
+.ui-drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ui-drawer-header h2 { margin: 0; }
+.ui-drawer-footer { border-block-start: 1px solid var(--border, #ddd); border-block-end: 0; }
+/* Rows keep their content height: the body scrolls as a whole, so a scrollable child
+   (version tabs, wide tables) must never be squeezed to fit the drawer height. */
+.ui-drawer-body { overflow: auto; overscroll-behavior: contain; padding: 20px 24px; min-width: 0; grid-auto-rows: max-content; }
+
+.ui-drawer-header h2 { overflow-wrap: anywhere; font-size: 1.125rem; }
+.ui-drawer-close { flex: none; width: 36px; height: 36px; padding: 0; font-size: 1.25rem; }
+.ui-drawer-footer .co-actions { margin: 0; justify-content: flex-end; }
+.ui-drawer-footer:has(> :only-child) { justify-content: flex-end; }
+@media (max-width: 600px) {
+  .ui-drawer-header, .ui-drawer-body, .ui-drawer-footer { padding-inline: 14px; }
+}
+
+.ui-product .ui-product-photo { position: relative; display: grid; flex: none; gap: 0; }
+.ui-product-photo .ui-product-photo-status {
+  text-align: center;
+  width: var(--size, 44px);
+  color: var(--muted);
+  font-size: 10px;
+}

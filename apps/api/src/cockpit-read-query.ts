@@ -1,6 +1,7 @@
 import {BadRequestException} from '@nestjs/common';
 const definitions:Record<string,{path:string;fields:string[]}>={
  get_order_list:{path:'order/get_order_list',fields:['time_range_field','time_from','time_to','page_size','cursor']},
+ get_tracking_info:{path:'logistics/get_tracking_info',fields:['order_sn']},
  get_order_detail:{path:'order/get_order_detail',fields:['order_sn_list']},
  get_escrow_detail:{path:'payment/get_escrow_detail',fields:['order_sn']},
  get_return_list:{path:'returns/get_return_list',fields:['page_no','page_size','create_time_from','create_time_to','update_time_from','update_time_to']},
@@ -24,8 +25,8 @@ export function cockpitReadQuery(operation:string,input:Record<string,unknown>){
  if(operation==='get_order_list'){if(!['create_time','update_time'].includes(query.time_range_field)||!query.time_from||!query.time_to||Number(query.time_to)<Number(query.time_from)||Number(query.time_to)-Number(query.time_from)>15*86400)throw new BadRequestException('订单查询每段需不超过15天');query.page_size||='100';}
  if(query.order_sn_list&&!/^[A-Za-z0-9]{5,40}(,[A-Za-z0-9]{5,40}){0,49}$/.test(query.order_sn_list))throw new BadRequestException('订单编号无效');
  for(const k of ['order_sn','return_sn'])if(query[k]&&!/^[A-Za-z0-9]{5,40}$/.test(query[k]))throw new BadRequestException('业务编号无效');
- if(operation==='get_order_detail'){if(!query.order_sn_list)throw new BadRequestException('请选择订单');query.response_optional_fields='buyer_username,total_amount,item_list,pay_time,shipping_carrier,estimated_shipping_fee,actual_shipping_fee,recipient_address,payment_method,cancel_by,cancel_reason,order_status';}
- if(operation==='get_escrow_detail'&&!query.order_sn||operation==='get_return_detail'&&!query.return_sn)throw new BadRequestException('缺少业务编号');
+ if(operation==='get_order_detail'){if(!query.order_sn_list)throw new BadRequestException('请选择订单');query.response_optional_fields='buyer_username,total_amount,item_list,pay_time,shipping_carrier,estimated_shipping_fee,actual_shipping_fee,actual_shipping_fee_confirmed,order_chargeable_weight_gram,recipient_address,payment_method,cancel_by,cancel_reason,order_status';}
+ if(['get_escrow_detail','get_tracking_info'].includes(operation)&&!query.order_sn||operation==='get_return_detail'&&!query.return_sn)throw new BadRequestException('缺少业务编号');
  if(query.item_id_list&&!/^\d{1,15}(,\d{1,15}){0,49}$/.test(query.item_id_list))throw new BadRequestException('商品编号无效');
  if(operation==='get_return_list'&&query.create_time_from&&query.create_time_to&&(Number(query.create_time_to)<Number(query.create_time_from)||Number(query.create_time_to)-Number(query.create_time_from)>15*86400))throw new BadRequestException('退款查询每段需不超过15天');
  if(query.campaign_id_list&&!/^\d{1,15}(,\d{1,15}){0,99}$/.test(query.campaign_id_list))throw new BadRequestException('广告计划编号无效');

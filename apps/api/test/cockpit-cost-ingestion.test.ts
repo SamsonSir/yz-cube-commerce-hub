@@ -139,3 +139,12 @@ test('bridge a requested day to a verified month opening only with a complete re
  assert.equal(run({...prior,total:2}).bonusUsed,null);
  assert.equal(run({total:1,rows:[debit(from)]}).bonusUsed,null);
 });
+test('cross-month wallet usage requires complete same-shop segments and rounds only the final units',()=>{
+ const row=(from:string,to:string,units:number)=>({shopId:'CROSS',currency:'PHP',from,to,giftUsedUnits:units,bonusUsed:Math.round(units/1000),giftCollectedAt:'2026-12-02T00:00:00Z'});
+ saveCostObservations([row('2026-10-01','2026-10-31',2499),row('2026-11-01','2026-11-03',499)]);
+ const query=()=>costEvidence('CROSS','PHP','2026-10-10','2026-11-03')?.bonusUsed;
+ assert.equal(query(),undefined);
+ saveCostObservations([row('2026-10-01','2026-10-09',501)]);
+ assert.equal(query(),2);
+ assert.equal(costEvidence('CROSS','PHP','2026-10-10','2026-11-04')?.bonusUsed,undefined);
+});

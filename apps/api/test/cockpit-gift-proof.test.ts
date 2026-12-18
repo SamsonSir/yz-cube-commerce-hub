@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {carryZeroBaseline,zeroBaselineFromWallet,proveGiftUsage} from '../src/cockpit-gift-proof';
+import {carryZeroBaseline,zeroBaselineFromWallet,proveGiftUsage,provenDailyGift} from '../src/cockpit-gift-proof';
 const ts=(d:string)=>Date.parse(d)/1000-28800;
 const base={shopId:'S',currency:'PHP',date:'2026-11-01',free:0,paidPriorityCap:0,basis:'verified snapshot'};
 const grant=(d:string,amount=10000000)=>({transaction_id:'g_'+(ts(d)+1800),date:ts(d),transaction_group:'topup',transaction_type:'free_ads_credit',amount,paid_credit:0,free_credit:amount,topup:{expiry_date:ts('2026-12-31'),ads_credit_effective_type:'universal'}});
@@ -58,4 +58,12 @@ test('same-day free balance verifies partial or full use only for the matching u
  assert.equal(proof.bonusUsed,10000);
  assert.equal(proveGiftUsage({...input,periodClosed:true,snapshots:undefined,previousWalletProof:proof.walletProof}).bonusUsed,10000);
  assert.throws(()=>proveGiftUsage({...input,periodClosed:true,snapshots:undefined,previousWalletProof:proveGiftUsage(input).walletProof}),/足够/);
+});
+
+test('daily gift usage requires adjacent proven closes, including independent settled prefixes',()=>{
+ const r=grant('2026-11-02');
+ const input={shopId:'S',currency:'PHP',from:'2026-11-01',to:'2026-11-04',baseline:base,ledger:{total:2,rows:[r,spend('2026-11-03')]},catalog:catalog(r),periodClosed:true};
+ assert.deepEqual(provenDailyGift(input,()=>undefined),{'2026-11-01':0,'2026-11-04':0});
+ assert.deepEqual(provenDailyGift(input,d=>d==='2026-11-02'?r.amount:undefined),{'2026-11-01':0,'2026-11-02':r.amount,'2026-11-03':0,'2026-11-04':0});
+ assert.deepEqual(provenDailyGift({...input,periodClosed:false},()=>undefined),{});
 });

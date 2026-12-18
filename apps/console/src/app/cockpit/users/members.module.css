@@ -1,0 +1,30 @@
+.body fieldset>label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.editor{min-height:0;display:flex;flex-direction:column}
+.body{overflow:auto;min-height:0;padding:0 22px 16px}
+.body fieldset{border:0;margin:0;padding:16px 0;display:grid;gap:12px}
+.body fieldset+fieldset{border-top:1px solid var(--line)}
+.body legend{float:left;font-weight:650;color:var(--ink)}
+.body fieldset>label{display:grid;grid-template-columns:88px minmax(0,1fr)}
+.body input[readonly]{background:var(--ivory);color:var(--muted)}
+.body p{color:var(--muted);margin:0;font-size:13px}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.options label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.options input{width:auto}
+.options small{display:block;color:var(--muted)}
+.footer{border-top:1px solid var(--line);padding:12px 22px;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.footer p{color:var(--wine);margin:0 auto 0 0}
+.toast{position:fixed;bottom:50px;left:50%;transform:translateX(-50%);color:white;background:var(--ink);padding:9px 16px;border-radius:6px;z-index:20}
+@media(max-width:550px){.body{padding-inline:14px}.footer{padding-inline:14px}}
+
+.options label {min-height:36px;padding:5px 9px;border:1px solid var(--line);border-radius:6px}
+.options label:has(input:checked) {background:#faf5f4;border-color:#d9bbb9}
+.options label:focus-within {outline:2px solid var(--wine);outline-offset:2px}
+.footer span{margin-right:auto;font-size:13px;color:var(--muted)}
+.body fieldset.account{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));column-gap:18px}
+.account legend{grid-column:1/-1}
+.body fieldset{min-width:0}
+.body fieldset>label>*{min-width:0;width:100%}
+.options label{cursor:pointer}
+.options input{accent-color:var(--wine)}
+.options label:hover{border-color:#b99a95}
+@media(max-width:480px){.footer{flex-wrap:wrap}.footer p{flex-basis:100%}}
+.access{padding-block:4px;min-width:130px;white-space:normal;overflow-wrap:anywhere}.access a{color:var(--wine);font-weight:600}.access a:hover{text-decoration:underline}.access small{display:block;line-height:1.5}

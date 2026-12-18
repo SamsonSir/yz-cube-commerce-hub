@@ -108,3 +108,27 @@ export function proveGiftUsage(input:{shopId:string;currency:string;from:string;
  }
  return {rawUsed:total,bonusUsed:Math.round(total/1000),basis:'零赠金期初＋完整到账批次＋官方1:1扣用规则＋到期前合资格消耗下界核对',proofs};
 }
+
+// A closed prefix measures cumulative use, not the day on which a batch was granted.
+// Subtract only consecutive proven closes, in raw wallet units, before rounding.
+export function provenDailyGift(input:Parameters<typeof proveGiftUsage>[0],closedPrefix:(to:string)=>number|undefined){
+ const result:Record<string,number>={};
+ if(!input.periodClosed||input.from>=input.to)return result;
+ validateGiftLedger(input.ledger,input.from,input.to);
+ let previous:number|undefined=0;
+ for(let at=boundary(input.from);at<=boundary(input.to);at+=86400){
+  const date=day(at),rows=input.ledger.rows.filter(r=>r.date<at+86400);
+  const granted=rows.filter(r=>r.transaction_group==='topup').reduce((sum,r)=>sum+r.free_credit,0);
+  let current:number|undefined;
+  try{
+   current=proveGiftUsage({...input,to:date,ledger:{total:rows.length,rows},snapshots:undefined,previousWalletProof:undefined}).rawUsed;
+  }catch{
+   // An independently verified full-use prefix also establishes this boundary.
+   const anchor=closedPrefix(date);
+   if(anchor===granted)current=granted;
+  }
+  if(safe(previous)&&safe(current)&&current>=previous)result[date]=current-previous;
+  previous=current;
+ }
+ return result;
+}

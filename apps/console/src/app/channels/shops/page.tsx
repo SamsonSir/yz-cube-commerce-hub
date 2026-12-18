@@ -11,7 +11,8 @@ type Shop={id:string;appId:string;environment:string;shopId:string;shopName:stri
 const statusNames:Record<string,string>={CONNECTED:'连接正常',VERIFY_PENDING:'等待验证',VERIFY_FAILED:'店铺读取失败',REAUTH_REQUIRED:'需要重新授权',RETRY_PENDING:'等待续期重试'};
 const errors:Record<string,string>={TOKEN_INVALID:'授权凭据不可用，请重新授权',PERMISSION_DENIED:'当前应用缺少所需权限',PLATFORM_UNAVAILABLE:'虾皮服务暂时不可用，请稍后重试',INVALID_RESPONSE:'平台返回未通过校验，请重新验证',INTERNAL_ERROR:'连接处理未完成，请查看操作记录'};
 const time=(v:string|null)=>v?new Date(v).toLocaleString('zh-CN',{hour12:false}):'—';
-export default function ShopsPage({cockpit=false}:{cockpit?:boolean}){
+export default function ShopsPage(){return <ShopManagement/>;}
+function ShopManagement({cockpit=false}:{cockpit?:boolean}){
  const [simulation,setSimulation]=useState(false);
  const [authorization,setAuthorization]=useState<{url:string;expiresAt:number;attemptId:string}|null>(null),[copied,setCopied]=useState(false);
  const [email,setEmail]=useState(''),[apps,setApps]=useState<App[]>([]),[shops,setShops]=useState<Shop[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[selected,setSelected]=useState(''),[busy,setBusy]=useState(''),[search,setSearch]=useState(''),[env,setEnv]=useState('all'),[local,setLocal]=useState(false),[managementOrigin,setManagementOrigin]=useState('');

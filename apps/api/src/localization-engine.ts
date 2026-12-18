@@ -32,7 +32,7 @@ export function parseSource(raw:unknown):SourceInput{
  if(!text(v.sourceSystem,100)||!text(v.sourceProductId,150)||!text(v.title,500)||typeof v.description!=='string'||v.description.length>20000)throw new BadRequestException('请填写来源系统、商品标识、标题和描述');
  if(!Array.isArray(v.images)||v.images.length>9||!v.images.every(validImageReference))throw new BadRequestException('图片需为公开 HTTPS 地址，最多9张');
  if(!v.parameters||typeof v.parameters!=='object'||Array.isArray(v.parameters)||Object.keys(v.parameters).length>100||!Object.entries(v.parameters).every(([k,x])=>text(k,100)&&typeof x==='string'&&x.length<=1000))throw new BadRequestException('真实参数格式无效');
- if(!Array.isArray(v.specificationNames)||v.specificationNames.length>2||!v.specificationNames.every(x=>text(x,100)))throw new BadRequestException('规格名称需为数组，最多两个规格维度');
+ if(!Array.isArray(v.specificationNames)||v.specificationNames.length>2||!v.specificationNames.every(x=>text(x,100)))throw new BadRequestException('规格名称需为数组，最多两个规格项');
  if(!Array.isArray(v.variants)||v.variants.length<1||v.variants.length>100||new Set(v.variants.map(x=>x?.sku)).size!==v.variants.length||!v.variants.every(x=>x&&text(x.sku,100)&&Array.isArray(x.options)&&x.options.length===v.specificationNames.length&&x.options.every(o=>text(o,100))&&(x.stock===undefined||(Number.isSafeInteger(x.stock)&&x.stock>=0))))throw new BadRequestException('SKU、库存或规格格式无效');
  if(v.weightKg!==undefined&&!(Number.isFinite(v.weightKg)&&v.weightKg>0))throw new BadRequestException('重量必须大于零');
  if(v.dimensionsCm!==undefined&&(!v.dimensionsCm||typeof v.dimensionsCm!=='object'||!['length','width','height'].every(k=>Number.isFinite(v.dimensionsCm![k as 'length'])&&v.dimensionsCm![k as 'length']>0)))throw new BadRequestException('长宽高必须大于零');

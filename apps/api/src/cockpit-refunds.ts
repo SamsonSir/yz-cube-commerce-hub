@@ -28,6 +28,14 @@ export function goodsRefund(income:any,returns:any[],currency:string):Result{
  if(gross===null||current===null||current<0||current>gross)return unknown('平台商品销售金额不完整或不一致');
  const before=gross-current,adjustments=Array.isArray(income.order_adjustment)?income.order_adjustment.filter((a:any)=>a.amount!==0):[],total=minor(income.total_adjustment_amount)??0;
  if(!adjustments.length&&total===0)return {refund:before,issue:null,basis:'结算商品金额差'};
+ // Lost-parcel compensation reimburses the seller separately from the goods refund.
+ if(gross>0&&current===0&&minor(income.seller_return_refund)===-gross&&
+    adjustments.length===1&&adjustments[0].adjustment_reason==='Compensation as Parcel was Lost'&&
+    adjustments[0].currency===currency&&total>0&&minor(adjustments[0].amount)===total&&
+    returns.length===1&&returns[0].status==='ACCEPTED'&&returns[0].return_refund_type==='RRBOC'&&
+    returns[0].reason==='NOT_RECEIPT'){
+  return {refund:gross,issue:null,basis:'商品已全额退款，丢件赔偿另计'};
+ }
  if(!adjustments.length||adjustments.some((a:any)=>a.adjustment_reason!==afterReason||minor(a.amount)===null||a.amount>=0||a.currency!==currency))return unknown('存在事后结算调整，需核对调整归属');
  if(adjustments.reduce((n:number,a:any)=>n+(minor(a.amount)??0),0)!==total)return unknown('订单调整明细与调整合计不一致');
  const unique=[...new Map(returns.map(r=>[r.return_sn,r])).values()],accepted=unique.filter(r=>r.status==='ACCEPTED'),after=accepted.filter(r=>r.return_refund_type==='RRAOC'),prior=accepted.filter(r=>r.return_refund_type==='RRBOC');

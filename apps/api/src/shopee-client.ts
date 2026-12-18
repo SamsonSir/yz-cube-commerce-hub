@@ -75,7 +75,28 @@ export class ShopeeClient {
     let data:Record<string,unknown>;try{data=await res.json() as Record<string,unknown>;}catch{throw new PlatformWriteError(true,'平台未返回可识别结果，需先核对远端结果');}
     if(!data||typeof data!=='object'||Array.isArray(data))throw new PlatformWriteError(true,'平台未返回可识别结果，需先核对远端结果');
     const diagnostic=safePlatformDiagnostic({upstreamCode:data.error,upstreamRequestId:data.request_id===token||data.request_id===app.partnerKey?undefined:data.request_id});
-    if(data.error)throw new PlatformWriteError(false,'平台拒绝本次操作，请核对商品资料、店铺资格及应用权限',diagnostic);
+    if (data.error) {
+      if (process.env.NODE_ENV !== 'test') {
+        const redact = (value: unknown, limit: number) => {
+          if (typeof value !== 'string') return undefined;
+          const sanitized = [token, app.partnerKey, u.searchParams.get('sign') ?? '']
+            .filter(Boolean)
+            .reduce((text, secret) => text.replaceAll(secret, '[redacted]'), value);
+          return sanitized
+            .replace(/https?:\/\/[^\s<>"']+/gi, '[redacted]')
+            .replace(/[?&][^\s<>"']+/g, '[redacted]')
+            .replace(/\b(?:[\w-]*token|sign(?:ature)?|partner[_-]?key|authorization|secret|password)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:bearer\s+)?[^\s,;}]+)/gi, '[redacted]')
+            .replace(/\b(?:bearer|token)\s+[\w.+/=-]+/gi, '[redacted]')
+            .replace(/\s+/g, ' ')
+            .slice(0, limit);
+        };
+        console.warn('[shopee-write-rejected]', {
+          path: redact(path, 160), shopId, error: redact(data.error, 80),
+          message: redact(data.message, 240), requestId: diagnostic?.upstreamRequestId,
+        });
+      }
+      throw new PlatformWriteError(false,'平台拒绝本次操作，请核对商品资料、店铺资格及应用权限',diagnostic);
+    }
     if(!res.ok||!data.response||typeof data.response!=='object'||Array.isArray(data.response))throw new PlatformWriteError(true,'平台结果不明确，需先核对远端结果',diagnostic);
     return data.response as Record<string,unknown>;
   }

@@ -96,7 +96,7 @@ export function SelectionVariants({draft, onChange}: {draft: MarketDraft; onChan
       <div className={styles.actions}>
         <Button type="button" variant="outline" disabled={dimensions.length >= 2} onClick={() => onChange({
           specificationNames: [...dimensions, ''], variants: variants.map(variant => ({...variant, options: [...variant.options, '']})),
-        })}>添加规格维度</Button>
+        })}>添加规格项</Button>
         <Button type="button" variant="outline" disabled={!dimensions.length || variants.length >= 100} onClick={() => onChange({
           variants: [...variants, {sku: '', options: dimensions.map(() => ''), price: null, stock: null}],
         })}>添加 SKU</Button>
@@ -104,18 +104,18 @@ export function SelectionVariants({draft, onChange}: {draft: MarketDraft; onChan
     </div>
     {dimensions.length > 0 && <div className={styles.selectionDimensions}>
       {dimensions.map((dimension, index) => <div key={index}>
-        <label><span>规格维度 {index + 1}</span><input value={dimension} maxLength={100} placeholder="例如颜色" onChange={event => {
+        <label><span>规格项 {index + 1}</span><input value={dimension} maxLength={100} placeholder="例如颜色" onChange={event => {
           const name = event.target.value;
           onChange({specificationNames: dimensions.map((value, position) => position === index ? name : value)});
         }}/></label>
         <Button type="button" variant="outline" disabled={dimensions.length === 1 && variants.length > 1}
-          aria-label={`删除规格维度 ${index + 1}`} onClick={() => onChange({
+          aria-label={`删除规格项 ${index + 1}`} onClick={() => onChange({
             specificationNames: dimensions.filter((_, position) => position !== index),
             variants: variants.map(variant => ({...variant, options: variant.options.filter((_, position) => position !== index)})),
           })}>删除</Button>
       </div>)}
     </div>}
-    {!dimensions.length && <p className={styles.subtle}>当前为单规格。商品有颜色或尺码时，先添加规格维度，再添加 SKU。</p>}
+    {!dimensions.length && <p className={styles.subtle}>当前为单规格。商品有颜色或尺码时，先添加规格项，再添加 SKU。</p>}
     <div className="table-scroll" role="region" aria-label="规格编辑" tabIndex={0}>
       <table className={styles.variants}>
         <thead><tr>

@@ -13,7 +13,7 @@ const {readWorkspaceFilters,workspaceIdentityKey,periodRange,interactionActive}=
 test('shop/date/currency travel together; explicit clears and a one-day drilldown override stored filters',()=>{
  const stored='shop=A&market=PH&currency=PHP&period=month';
  const query=new URLSearchParams('shop=&from=2026-12-03&to=2026-12-03');
- assert.deepEqual(readWorkspaceFilters('today',stored,query),{shop:'',market:'PH',currency:'PHP',period:'custom',from:'2026-12-03',to:'2026-12-03'});
+ assert.deepEqual(readWorkspaceFilters('today',stored,query),{shopGroup:'',shop:'',market:'PH',currency:'PHP',period:'custom',from:'2026-12-03',to:'2026-12-03'});
  assert.deepEqual(periodRange('lastMonth',new Date(2026,0,31)),{from:'2025-12-01',to:'2025-12-31'});
  assert.deepEqual(periodRange('7',new Date(2026,0,2)),{from:'2025-12-27',to:'2026-01-02'});
  assert.equal(readWorkspaceFilters('today','period=all',new URLSearchParams()).period,'today');

@@ -14,7 +14,7 @@ export async function assertTableActionsClickable(page){
 }
 export async function assertCockpitNavigation(page){
  const data=await page.evaluate(()=>({links:[...document.querySelectorAll('aside a[href^="/cockpit"]')].map(a=>a.getAttribute('href')),overflow:document.documentElement.scrollWidth>innerWidth,hiddenMenus:[...document.querySelectorAll('aside a')].filter(a=>['营销费用','飞书通知'].includes(a.textContent.trim())).map(a=>a.textContent)}));
- if(data.links.length!==8||!data.links.includes('/cockpit/users')||data.overflow||data.hiddenMenus.length)throw Error('驾驶舱导航或布局异常：'+JSON.stringify(data));return data;
+ if(!['overview','sales','orders','users','publish','products','campaigns','optimize','store-config','ads','rules','alerts','shops'].every(id=>data.links.some(link=>link.split('?')[0]===(id==='overview'?'/cockpit':'/cockpit/'+id)))||data.overflow||data.hiddenMenus.length)throw Error('驾驶舱导航或布局异常：'+JSON.stringify(data));return data;
 }
 
 // Exercise after selecting a shop: every report drilldown must retain the scope.

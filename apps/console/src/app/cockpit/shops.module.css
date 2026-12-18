@@ -1,0 +1,8 @@
+.groups{display:flex;flex-wrap:wrap;gap:4px}
+.group{padding:4px 8px;border-radius:5px;background:#faf4f3;color:var(--wine);overflow-wrap:anywhere}
+.shopOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px;max-height:45vh;overflow:auto;min-width:0}
+.shopOptions>input{grid-column:1/-1}
+.shopOptions label:not([hidden]){display:flex;align-items:center;gap:8px;padding:8px;overflow-wrap:anywhere;border-radius:6px;cursor:pointer}
+.shopOptions label[hidden]{display:none}
+.shopOptions label:has(:checked){background:#faf4f3}
+.shopOptions label input{width:auto;accent-color:var(--wine)}

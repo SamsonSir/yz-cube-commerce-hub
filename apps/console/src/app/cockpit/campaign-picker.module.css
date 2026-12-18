@@ -1,0 +1,585 @@
+dialog.pickerDialog[open] {
+  width: min(820px, calc(100vw - 24px));
+  max-height: min(86dvh, 760px);
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.pickerDialog > :global(.dialog-heading) {
+  margin: 0;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #faf9f7;
+}
+
+.controls {
+  display: grid;
+  gap: 10px;
+  padding: 14px 22px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.shopChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chipLabel {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: #44403c;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.chip:hover {
+  border-color: #bcb1a5;
+  background: #f8f5f0;
+}
+
+.chip[aria-pressed="true"] {
+  background: #faf0ef;
+  border-color: var(--wine);
+  color: var(--wine);
+  font-weight: 600;
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.filterRow select {
+  flex: 0 1 auto;
+  min-width: 112px;
+  max-width: 180px;
+  height: 34px;
+  background-color: #fff;
+}
+
+.searchWrap {
+  position: relative;
+  flex: 1 1 210px;
+  min-width: 160px;
+  display: flex;
+  align-items: center;
+}
+
+.searchWrap input {
+  width: 100%;
+  height: 34px;
+  padding-right: 30px;
+  background: #fff;
+}
+
+.clearSearch {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.clearSearch:hover {
+  background: #f3efe9;
+  color: var(--ink);
+}
+
+.list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 22px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, box-shadow 0.14s;
+}
+
+.cardSingle {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.card:hover:not(.cardDisabled) {
+  border-color: #c8bdb2;
+  background: #fdfcfa;
+  box-shadow: 0 2px 8px #1213160a;
+}
+
+.cardSelected {
+  border-color: var(--wine);
+  background: #fdf7f7;
+  box-shadow: inset 3px 0 0 var(--wine);
+}
+
+.cardDisabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.checkbox {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  border-radius: 4px;
+  accent-color: var(--wine);
+  flex: none;
+}
+
+.thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.thumbGms {
+  background: linear-gradient(135deg, #faf0ef 0%, #f5e3e1 100%);
+  border-color: #e4c5c3;
+  color: var(--wine);
+  flex-direction: column;
+  gap: 1px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.thumbGms strong {
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.thumbGms small {
+  font-size: 9px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.thumbFallback {
+  background: #f6f3ee;
+  color: #8f8479;
+  font-size: 11px;
+  text-align: center;
+  padding: 2px;
+}
+
+.thumbBadge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(18, 19, 22, 0.78);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.planName {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f4f1ec;
+  color: #57504a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.tagGms {
+  background: #faf0ef;
+  color: var(--wine);
+}
+
+.subProduct {
+  font-size: 11px;
+  color: #8b827a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aside {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.metricLine {
+  font-size: 12px;
+  color: #44403c;
+}
+
+.metricStrong {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.metricRisk {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.rulePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rulePlan {
+  background: #faf0ef;
+  color: var(--wine);
+  border: 1px solid #e7cac8;
+}
+
+.ruleShop {
+  background: #fff4e0;
+  color: #8a5a18;
+  border: 1px solid #eed7ad;
+}
+
+.ruleDefault {
+  background: #f4f1ec;
+  color: #6b625b;
+  border: 1px solid #e4dfd7;
+}
+
+.currentTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--wine);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.empty {
+  text-align: center;
+  padding: 40px 16px;
+  color: var(--muted);
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 22px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+.footerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.footerMeta strong {
+  color: var(--ink);
+}
+
+.textAction {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  color: var(--wine);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.textAction:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Trigger button used in AdDetailView toolbar */
+.planTrigger {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid #d9cfc5;
+  border-radius: 8px;
+  background: #fffdfa;
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 0.14s, background-color 0.14s;
+}
+
+.planTrigger:hover {
+  border-color: var(--wine);
+  background: #fff;
+}
+
+.planTriggerBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.planTriggerName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planTriggerMeta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planTriggerAction {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #f4f1ec;
+  color: var(--wine);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Selected plan summary chips inside RuleEditor */
+.selectedBox {
+  display: grid;
+  gap: 10px;
+}
+
+.selectedBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.selectedList {
+  display: grid;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.selectedItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #faf9f7;
+}
+
+.selectedItemName {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selectedItemMeta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.removeChip {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.removeChip:hover {
+  border-color: #d4a3a5;
+  color: var(--wine);
+  background: #fdf7f7;
+}
+
+.ruleScopeCell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ruleScopeText {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  dialog.pickerDialog[open] {
+    width: calc(100vw - 12px);
+    max-height: 92dvh;
+  }
+  .controls,
+  .list,
+  .footer {
+    padding-inline: 14px;
+  }
+  .card {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .cardSingle {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .aside {
+    grid-column: 2 / -1;
+    justify-items: start;
+    grid-auto-flow: column;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .cardSingle .aside {
+    grid-column: 1 / -1;
+  }
+  .planTrigger {
+    order: 2;
+    flex-basis: 100%;
+  }
+}

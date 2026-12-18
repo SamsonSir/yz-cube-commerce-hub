@@ -29,3 +29,25 @@ test('authorization progress is visible only to its initiating session and repor
  result='FAILED';assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'failed'});
  result='PENDING';expired=true;assert.deepEqual(await service.authorizationStatus('attempt','origin'),{status:'expired'});
 });
+test('两家店分别跳过健康授权，只补缺项或恢复失效项，错店不会交换令牌', async()=>{
+ const env={...process.env};
+ try{
+  process.env.COCKPIT_ORDER_APP_ID='orders';process.env.COCKPIT_ADS_APP_ID='ads';
+  for(const [shopId,other] of [['618217104','1936610132'],['1936610132','618217104']]){
+   const rows=[{appId:'orders',status:'CONNECTED'}];
+   let attempt:any, exchanges=0;
+   const db={shopConnection:{findMany:async({where}:any)=>{assert.equal(where.shopId,shopId);return rows;}},
+    authorizationAttempt:{create:async({data}:any)=>(attempt={...data,id:'attempt'}),findUnique:async()=>attempt},
+    session:{findUnique:async()=>({kind:'WEB',expiresAt:new Date(Date.now()+600000),user:{role:'ADMIN'}})},auditLog:{create:async()=>({})}};
+   const service=new Shops(db as never,{publicApi:'https://example.test',getApp:(id:string)=>({id,partnerId:1,environment:'live'})} as never,{authorizationUrl:(_:unknown,redirect:string)=>redirect,exchange:()=>{exchanges++;}} as never);
+   const req={userId:'admin',sessionId:'s'};
+   const next=await service.guided(shopId,req);
+   assert.equal(attempt.appId,'ads');assert.ok('url' in next);
+   await assert.rejects(service.callback({state:new URL(next.url!).searchParams.get('state'),shop_id:other,code:'code'}),/选错店铺/);assert.equal(exchanges,0);
+   rows.push({appId:'ads',status:'CONNECTED'});
+   assert.deepEqual(await service.guided(shopId,req),{complete:true,checking:false});
+   rows[0].status='VERIFY_FAILED';assert.deepEqual(await service.guided(shopId,req),{complete:true,checking:true});
+   rows[0].status='REAUTH_REQUIRED';await service.guided(shopId,req);assert.equal(attempt.appId,'orders');
+  }
+ }finally{for(const k of ['COCKPIT_ORDER_APP_ID','COCKPIT_ADS_APP_ID'])if(env[k]===undefined)delete process.env[k];else process.env[k]=env[k];}
+});

@@ -1,3 +1,6 @@
+import {BrowserOriginalsRequired} from './cockpit-browser-originals';
+import {OptimizationController} from './cockpit-optimization-controller';
+import {Optimization} from './cockpit-optimization';
 import {CockpitWorkbenchController} from './cockpit-workbench';
 import {localShopSimulation,loopbackSimulationOrigin} from './local-simulation';
 import {CockpitController,cockpitOffline} from './cockpit';
@@ -44,11 +47,25 @@ class TeamLocalController {
  @Get('development/shops/:id/read/:operation') read(@Req() r:Request,@Param('id') id:string,@Param('operation') op:string,@Query() q:Record<string,string>){return this.team.displayRead(r.cookies?.yz_team,id,op,q,r.headers['cache-control']?.includes('no-cache')===true);}
 }
 @Catch()
-class TeamErrors implements ExceptionFilter{catch(e:unknown,h:ArgumentsHost){h.switchToHttp().getResponse<Response>().status(e instanceof HttpException?e.getStatus():502).json({message:e instanceof HttpException?e.message:'无法连接团队服务，请检查网络后重试',diagnostic:safePlatformDiagnostic(e instanceof HttpException?(e.getResponse() as {diagnostic?:unknown})?.diagnostic:undefined)});}}
-@Module({controllers:[CockpitWorkbenchController,CockpitController,LocalizationCopySuggestionsController,ListingSourceIntakeController,LocalizationShopProductsController,SelectionController,VideoSettingsController,LocalizationIntegrationController,LocalizationReceiptsController,TeamLocalController,ListingController,LocalizationController,VideoController],providers:[LocalizationCopySuggestionsService,ListingSourceIntakeService,LocalizationShopProductsService,{provide:'VIDEO_SHOP_CLIENT',useExisting:TeamShopClient},SelectionService,VideoSettingsService,LocalizationIntegrationGuard,LocalizationIntegrationService,TeamShopClient,ListingService,ListingGuard,LocalizationService,LocalizationGuard,LocalizationPlatform,VideoService]})
+class TeamErrors implements ExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<Response>();
+    if (error instanceof BrowserOriginalsRequired) {
+      res.status(error.getStatus()).json(error.getResponse());
+      return;
+    }
+    res.status(error instanceof HttpException ? error.getStatus() : 502).json({
+      message: error instanceof HttpException ? error.message : '无法连接团队服务，请检查网络后重试',
+      diagnostic: safePlatformDiagnostic(error instanceof HttpException
+        ? (error.getResponse() as { diagnostic?: unknown })?.diagnostic : undefined),
+    });
+  }
+}
+const commerce = cockpitOffline() ? require('./cockpit-commerce') as typeof import('./cockpit-commerce') : undefined;
+@Module({controllers:[...(commerce?[commerce.CommerceController,OptimizationController]:[]),CockpitWorkbenchController,CockpitController,LocalizationCopySuggestionsController,ListingSourceIntakeController,LocalizationShopProductsController,SelectionController,VideoSettingsController,LocalizationIntegrationController,LocalizationReceiptsController,TeamLocalController,ListingController,LocalizationController,VideoController],providers:[...(commerce?[Optimization,commerce.Commerce,commerce.CommerceAccess,commerce.CommerceWrites]:[]),LocalizationCopySuggestionsService,ListingSourceIntakeService,LocalizationShopProductsService,{provide:'VIDEO_SHOP_CLIENT',useExisting:TeamShopClient},SelectionService,VideoSettingsService,LocalizationIntegrationGuard,LocalizationIntegrationService,TeamShopClient,ListingService,ListingGuard,LocalizationService,LocalizationGuard,LocalizationPlatform,VideoService]})
 class TeamLocalModule{}
 export async function createTeamApp(){
- const app=await NestFactory.create(TeamLocalModule,{logger:['error','warn']});app.use('/api/v1/listing/jobs',json({limit:'30mb'}));app.use('/api/v1/localization',json({limit:'12mb'}));app.use('/api/v1/development/localization',json({limit:'12mb'}));app.use(json({limit:'100kb'}));app.use(helmet({contentSecurityPolicy:false}));app.use(cookieParser());
+ const app=await NestFactory.create(TeamLocalModule,{logger:['error','warn']});app.use('/api/v1/listing/jobs',json({limit:'30mb'}));app.use('/api/v1/localization',json({limit:'12mb'}));app.use('/api/v1/development/localization',json({limit:'12mb'}));if(commerce)app.use('/api/v1/cockpit/commerce',json({limit:'16mb'}));app.use(json({limit:'100kb'}));app.use(helmet({contentSecurityPolicy:false}));app.use(cookieParser());
  app.use((req:Request,res:Response,next:NextFunction)=>{res.setHeader('Cache-Control','no-store');
   // Strict Host and Origin keep loopback credentials away from other browser origins/DNS rebinding.
   if(req.headers.host!==`127.0.0.1:${req.socket.localPort}`||(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!=='http://127.0.0.1:3100'&&!integrationServerRequest(req))){res.status(403).json({message:'本地请求来源不允许'});return;}next();});
